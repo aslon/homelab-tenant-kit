@@ -73,6 +73,8 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | Pod redémarré avec `OOMKilled` pendant une grosse écriture (import, envoi de fichiers, archive), alors que l'app consomme peu | Sous gVisor, le cache d'écriture compte dans la mémoire du pod : il dépasse la limite avant d'être écrit sur le disque | Relever `limits.memory` (quelques centaines de Mi pour une base ou un import) ; écrire par morceaux en forçant l'écriture sur disque (`fsync`) |
 | Écriture refusée : `No space left on device` | Volume plein : sa taille demandée est une limite dure | Faire de la place, ou un volume plus grand (un volume ne s'agrandit pas : copier les données dans un nouveau) |
 | 404 sur l'hôte | Hôte de l'Ingress différent de celui attribué, ou exposition pas encore faite par l'admin | Vérifier `host:` ; demander à l'admin |
+| `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la fusion de votre équipe | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
+| 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
 | `kubectl` : `Forbidden` | Action hors de vos droits (lecture et `exec` seulement), ou mauvaise identité | Voir l'[usage](usage.md#kubectl-sur-dev) ; `kubectl oidc-login clean` |
 

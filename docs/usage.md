@@ -151,6 +151,10 @@ spec:
   `kubectl exec -it -n monequipe-hello deploy/hello -- <commande de création>` ([kubectl sur dev](#kubectl-sur-dev)).
   En prod, où vous n'avez pas `kubectl`, prévoyez une variable lue au premier démarrage, alimentée par un
   [secret](#secrets).
+- **HTTPS vu par l'app** : le TLS s'arrête chez Cloudflare, votre app reçoit du HTTP. Un framework qui contrôle
+  l'origine des formulaires refuse alors la connexion (403 CSRF) : déclarez `https://<app>-dev.alson-lab.fr` et
+  `https://<app>.alson-lab.fr` comme origines de confiance (Django : `CSRF_TRUSTED_ORIGINS`, en plus
+  d'`ALLOWED_HOSTS`).
 - **Clé secrète du framework** : jamais dans l'image ni en clair dans `env:` ; un [secret](#secrets), ou un fichier
   généré au premier démarrage sur le volume.
 - **Sauvegarde** : copiez la base par l'outil de SQLite (`sqlite3 /data/db.sqlite3 ".backup /tmp/copie"`), puis
@@ -163,7 +167,9 @@ vous changez quatre choses, toutes dans `deploy/hello/`. Faites-le dans une bran
 qui serait refusé avant la fusion.
 
 **1. L'image**, dans `dev/kustomization.yaml` (puis `prod/` quand vous promouvez) : votre registre, votre tag et le
-digest affiché par votre CI de build.
+digest affiché par votre CI de build. L'ordre est imposé : le digest n'existe qu'une fois l'image construite et
+poussée, et la CI de ce dépôt refuse une image sans digest. Construisez donc d'abord l'image (pour `linux/amd64`, par
+un utilisateur non root à UID numérique : `runAsNonRoot` refuse un nom d'utilisateur), puis ouvrez la PR.
 
 ```yaml
 images:
@@ -263,7 +269,7 @@ est retirée une fois avec le nouveau jeton.
 
 L'image s'écrit toujours avec son **digest** : sans lui, le cluster la refuse. Un tag se déplace, le digest désigne
 un octet précis, celui que vous avez testé. Votre CI de build connaît ce digest à la poussée : elle peut ouvrir
-elle-même la PR de dev.
+elle-même la PR de dev (aucun workflow n'est fourni pour cela ; cette PR se relit et ne fusionne jamais seule).
 
 ```yaml
 images:
@@ -395,6 +401,21 @@ Attention : la formule `kubelogin` seule de Homebrew est l'outil d'Azure, pas ce
 | `kubectl exec` dans un conteneur (s'il contient un shell) | créer, modifier, supprimer, `scale`, `rollout restart` (passez par git, ou « Restart » dans Argo CD) |
 | | `kubectl port-forward` (non autorisé sur cette plateforme : testez par l'adresse `<app>-dev`) |
 | | les autres namespaces, `get namespaces`, les nœuds, la prod |
+
+#### Vérifier sans navigateur
+
+Derrière Access, ni un script ni votre CI ne voient `<app>-dev.alson-lab.fr` (ils reçoivent une redirection 302 vers
+la page de connexion). Pour savoir si l'app répond, interrogez-la depuis son propre conteneur ; `exec` n'exige pas de
+shell, seulement un client HTTP présent dans l'image :
+
+```bash
+kubectl exec -n monequipe-hello deploy/hello -- wget -qO- http://localhost:8000/health
+# image Python sans wget ni curl :
+kubectl exec -n monequipe-hello deploy/hello -- python -c \
+  "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').status)"
+```
+
+Cela prouve l'app, pas le trajet Cloudflare → Traefik : celui-là se vérifie dans un navigateur.
 
 Un refus (`Forbidden`) cite votre identité, `oidc:<login GitHub>` : si ce n'est pas la bonne, déconnectez kubelogin
 (`kubectl oidc-login clean`) et recommencez.
