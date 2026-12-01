@@ -279,8 +279,18 @@ images:
     digest: sha256:<64 caractères hexadécimaux>
 ```
 
-Protégez `main` du dépôt de déploiement (dépôt public, ou privé sur un plan GitHub qui applique les règles ; PR et revue obligatoires, check `homelab / verifier` requis, pas de
-force-push) : c'est votre seul contrôle avant la production.
+Protégez `main` du dépôt de déploiement : c'est votre seul contrôle avant la production, et le homelab ne le
+vérifie pas. **Settings → Rules → Rulesets**, une règle sur `main` :
+
+- PR obligatoire, avec **une approbation si au moins deux membres ont l'écriture** sur le dépôt. Seul, mettez
+  0 : GitHub ne compte que l'approbation d'un compte qui a l'écriture, et l'auteur ne peut pas approuver sa propre PR ;
+  une approbation exigée bloquerait toute fusion ;
+- « Require status checks to pass » avec `homelab / verifier`, le nom exact affiché sous une PR (il n'apparaît dans
+  la liste qu'après avoir tourné une fois) ;
+- ni suppression ni force-push.
+
+Les règles ne s'appliquent que sur un dépôt public, ou privé sur un plan GitHub payant. Pour vérifier :
+`gh api repos/<propriétaire>/<dépôt>/rules/branches/main` ; une liste vide, `[]`, veut dire aucune règle.
 
 ### Changer la structure : `base/`
 
