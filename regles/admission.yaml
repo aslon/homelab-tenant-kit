@@ -1,6 +1,8 @@
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-enforce-namespace
 spec:
   failurePolicy: Fail
@@ -34,6 +36,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-labels
 spec:
   failurePolicy: Fail
@@ -78,6 +82,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-limits
 spec:
   failurePolicy: Fail
@@ -136,6 +142,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-runtime
 spec:
   failurePolicy: Fail
@@ -190,6 +198,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-cluster-resources
 spec:
   failurePolicy: Ignore
@@ -239,6 +249,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-images
 spec:
   failurePolicy: Fail
@@ -294,6 +306,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-ingress
 spec:
   failurePolicy: Fail
@@ -321,6 +335,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-ingress-hosts
 spec:
   failurePolicy: Fail
@@ -357,6 +373,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-rolebindings
 spec:
   failurePolicy: Fail
@@ -382,6 +400,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-sealed-secrets
 spec:
   failurePolicy: Fail
@@ -414,6 +434,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-services
 spec:
   failurePolicy: Fail
@@ -441,6 +463,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-storage-class
 spec:
   failurePolicy: Fail
@@ -466,6 +490,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-traefik-annotations
 spec:
   failurePolicy: Fail
@@ -494,12 +520,29 @@ spec:
         resources:
           - ingresses
   validations:
-    - expression: '!has(object.metadata.annotations) || object.metadata.annotations.all(k, !k.startsWith(''traefik.''))'
-      message: Annotation Traefik interdite sur une ressource d'équipe (ADR-021).
+    - expression: |-
+        variables.annotations.all(k, !k.startsWith('traefik.') ||
+
+          (variables.access && k == variables.entree && variables.annotations[k] == 'web'))
+      message: 'Annotation Traefik interdite sur une ressource d''équipe (ADR-021), sauf router.entrypoints: web sur un Ingress d''une app access: true (ADR-056).'
+    - expression: '!variables.access || (variables.entree in variables.annotations && variables.annotations[variables.entree] == ''web'')'
+      message: 'App access: true : chaque Ingress porte l''annotation traefik.ingress.kubernetes.io/router.entrypoints: web (servie derrière Access par sa seule règle du tunnel, jamais par le DNS générique, ADR-056 § 5).'
+  variables:
+    - expression: 'has(object.metadata.annotations) ? object.metadata.annotations : {}'
+      name: annotations
+    - expression: '''traefik.ingress.kubernetes.io/router.entrypoints'''
+      name: entree
+    - expression: |-
+        request.resource.resource == 'ingresses' && has(namespaceObject.metadata.annotations) && namespaceObject.metadata.annotations.exists(k, k == 'homelab.alson-lab.fr/access' &&
+
+          namespaceObject.metadata.annotations[k] == 'true')
+      name: access
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-enforce-namespace
 spec:
   policyName: tenant-enforce-namespace
@@ -509,6 +552,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-labels
 spec:
   policyName: tenant-require-labels
@@ -518,6 +563,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-limits
 spec:
   policyName: tenant-require-limits
@@ -527,6 +574,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-require-runtime
 spec:
   policyName: tenant-require-runtime
@@ -536,6 +585,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-cluster-resources
 spec:
   policyName: tenant-restrict-cluster-resources
@@ -545,6 +596,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-images
 spec:
   policyName: tenant-restrict-images
@@ -554,6 +607,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-ingress
 spec:
   policyName: tenant-restrict-ingress
@@ -563,6 +618,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-ingress-hosts
 spec:
   policyName: tenant-restrict-ingress-hosts
@@ -572,6 +629,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-rolebindings
 spec:
   policyName: tenant-restrict-rolebindings
@@ -581,6 +640,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-sealed-secrets
 spec:
   policyName: tenant-restrict-sealed-secrets
@@ -590,6 +651,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-services
 spec:
   policyName: tenant-restrict-services
@@ -599,6 +662,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-storage-class
 spec:
   policyName: tenant-restrict-storage-class
@@ -608,6 +673,8 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: tenant-restrict-traefik-annotations
 spec:
   policyName: tenant-restrict-traefik-annotations
@@ -618,4 +685,6 @@ apiVersion: node.k8s.io/v1
 handler: runsc
 kind: RuntimeClass
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=confirm,Delete=confirm
   name: gvisor

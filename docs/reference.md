@@ -19,6 +19,7 @@ est refusée avec le message cité.
 | Labels `app` et `team` sur Deployment, StatefulSet, CronJob, Job | `Le label app est obligatoire…`, `Le label team … doit valoir monequipe.` |
 | Image avec digest (`nom:tag@sha256:…`, tag facultatif), jamais `:latest`, registres `docker.io`, `ghcr.io`, `quay.io`, `registry.k8s.io`, `rg.fr-par.scw.cloud` | `Le tag latest est interdit et un digest est obligatoire…`, `Registre non autorisé…` |
 | Ingress : classe `traefik`, votre hôte et lui seul, pas d'annotation Traefik, pas de `defaultBackend` | `Hôte absent de l'annotation homelab.alson-lab.fr/allowed-hosts…`, `Annotation Traefik interdite…` |
+| App protégée par Access (`access: true`, sur demande) : chaque Ingress porte `traefik.ingress.kubernetes.io/router.entrypoints: web`, seule annotation Traefik admise ; sans elle, l'app serait joignable hors d'Access | `App access: true : chaque Ingress porte l'annotation traefik.ingress.kubernetes.io/router.entrypoints: web…` |
 | Service : ni `externalIPs`, ni `ExternalName`, ni NodePort, ni LoadBalancer | `spec.externalIPs est interdit.` ; quota dépassé pour les deux derniers |
 | Volume : `storageClassName: tenant-local`, écrit explicitement ; 1 à 10 Gi | `StorageClass non autorisée : écrire storageClassName: tenant-local…` |
 | Secret : uniquement en SealedSecret, portée strict | `Un SealedSecret d'équipe reste en portée strict…` |

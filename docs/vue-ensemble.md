@@ -38,6 +38,25 @@ Les deux environnements sont identiques et appliquent les mêmes règles. Une ve
 pull request qui recopie la même image** : on met en production ce qui a été testé, sans reconstruire. Les données
 et les secrets, eux, restent propres à chaque environnement.
 
+**Dev et prod sont deux dossiers, pas deux branches.** Tout vit sur la branche `main` de votre dépôt de déploiement ;
+chaque cluster n'en lit que son dossier :
+
+```text
+deploy/<app>/
+├── base/    lu par dev et par prod (ce qui est commun)
+├── dev/     lu par le cluster dev seulement    → https://<app>-dev.alson-lab.fr
+└── prod/    lu par le cluster prod seulement   → https://<app>.alson-lab.fr
+```
+
+Une nouvelle version suit donc trois étapes :
+
+1. votre CI construit l'image et la publie ;
+2. une PR change l'image dans `dev/`, et sa fusion la met en dev ;
+3. une fois la version validée, une PR recopie **la même** image dans `prod/`, et sa fusion la met en prod.
+
+Une branche sert seulement à préparer un changement relu par PR : elle n'est jamais déployée. Il n'y a ni branche
+`dev` ni branche `prod`.
+
 ## 4. Qui fait quoi, et ce qui est garanti
 
 Votre code arrive en production sans relecture de l'admin. Ce sont les règles de la plateforme qui le permettent :

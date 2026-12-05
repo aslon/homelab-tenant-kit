@@ -12,6 +12,9 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
   annotations:
+    # Jamais supprimé par Argo CD (ADR-056 § 4) : ni par un prune (app retirée ou renommée), ni à la suppression de
+    # l'Application. Les volumes de l'équipe ne sont pas sauvegardés : la suppression reste un geste de l'opérateur.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     homelab.alson-lab.fr/allowed-hosts: __APP__-dev.alson-lab.fr
 ---
 # Source: frame/templates/socle.yaml
