@@ -304,7 +304,7 @@ la visibilité d'une image (*package*) se règle à part de celle du dépôt (pa
 image, publique ou privée, ne contient de secret : les secrets arrivent au démarrage ([Secrets](#secrets)).
 
 **Laquelle choisir.** Publique si votre code peut l'être (dépôt public, logiciel libre) : c'est le plus simple.
-Sinon, **privée** : c'est la cible pour tout code qui n'est pas public. Le workflow **construire** du modèle avertit
+Sinon, **privée** : c'est la cible pour tout code qui n'est pas public. Le workflow **livrer** du modèle avertit
 dans les deux cas : image publique (votre code est lisible), ou image privée sans jeton déclaré (le cluster ne
 pourra pas la télécharger).
 
@@ -448,29 +448,39 @@ garder.
 
 Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étape 5) :
 
-- **construire** (`.github/workflows/construire.yml`), à chaque push sur `main` qui touche `app/` : tests, image
-  `linux/amd64` poussée sur `ghcr.io/<compte>/<app>:sha-<commit>`, puis une PR qui écrit ce tag et son digest dans
-  `deploy/<app>/dev/kustomization.yaml`. Fusionner cette PR déploie en dev.
-- **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow) : une PR qui recopie
-  dans `prod/` l'image de `dev/`, même tag et même digest. Fusionner cette PR déploie en prod.
+- **livrer** (`.github/workflows/livrer.yml`), à chaque push sur `main` qui touche `app/`, un pipeline en quatre
+  étapes : **build** (tests, image `linux/amd64` poussée sur `ghcr.io/<compte>/<app>:sha-<commit>`) ; **dev** (PR qui
+  écrit ce tag et son digest dans `deploy/<app>/dev/kustomization.yaml`, fusionnée par le workflow dès que ses
+  checks sont verts : déploiement continu en dev) ; **fumée dev** (`/health` répond `ok <tag>`) ; **prod** (PR qui
+  recopie la même image dans `prod/`, jamais fusionnée par le workflow). **Valider la prod, c'est relire et
+  fusionner cette PR** : l'approbation reste dans Git. Une étape rouge arrête le pipeline : rien n'est proposé pour
+  la prod. Sur un dépôt qui le permet, une règle de protection de `main` avec revue obligatoire (et un `CODEOWNERS`
+  sur `deploy/*/prod/`) impose une seconde personne.
+- **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow) : la même PR
+  « prod: » pour ce qui est en dev, hors pipeline. Fusionner cette PR déploie en prod.
 - Les deux ouvrent leurs PR avec une **GitHub App** de l'équipe (variable `HOMELAB_APP_CLIENT_ID`, secret
   `HOMELAB_APP_PRIVATE_KEY`) : GitHub ne lance aucune CI sur une PR ouverte par le jeton par défaut des workflows, et
-  le check `homelab / verifier` ne tournerait pas. Sans App, les PR s'ouvrent quand même ; fermez-les puis rouvrez-les
-  pour lancer la CI.
+  le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App, la PR
+  « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI, fusionnez-la,
+  puis **promouvoir**.
 - Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
   ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
 - **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
   `uv.lock`, `package-lock.json`) et ajoutez leur écosystème (`pip`, `npm`…) au `.github/dependabot.yml`, comme
-  l'image de base (`docker`, déjà là). Une PR Dependabot fusionnée touche `app/` : **construire** relance tests et
-  image, et ouvre la PR « dev: … ».
+  l'image de base (`docker`, déjà là). Une PR Dependabot fusionnée touche `app/` : **livrer** relance tout le
+  pipeline, jusqu'à la PR « prod: … ».
 - **Image privée sur un compte GitHub Free** : 500 Mo de stockage et 1 Go de transfert par mois hors Actions
   (téléchargements du cluster compris) ; au-delà, GitHub facture ou refuse. Chaque build ajoute une version (environ
   50 Mo pour l'exemple) : supprimez les anciennes (page du paquet → **Package settings** → versions), en gardant
   celles de `dev/` et `prod/`. Une image publique n'a pas ces limites.
 - **fumee** (`.github/workflows/fumee.yml`), après chaque fusion qui touche `deploy/<app>/dev`, `prod` ou
   `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
-  `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Ce test
-  dit enfin, dans GitHub, si le déploiement a réussi. Lancement à la main : Actions → fumee → Run workflow ; à
+  `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Il couvre
+  aussi la prod et les changements faits à la main ; **livrer** fait le même test en dev, dans son pipeline.
+- **Suivre les environnements** : chaque fumée réussie enregistre un déploiement de l'environnement GitHub `dev` ou
+  `prod` (page d'accueil du dépôt → **Deployments** : version active, historique, lien de l'app). Le graphe d'un run
+  (Actions → livrer) montre build, dev, fumée dev et PR prod. N'ajoutez pas d'approbation obligatoire à ces
+  environnements : la validation de la prod est la fusion de sa PR, et une règle bloquerait la fumée. Lancement à la main : Actions → fumee → Run workflow ; à
   couper : variable de dépôt `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
 - **En dev, `/health` est derrière Access** comme le reste : demandez à l'admin `smoke: true` pour votre app, qui
   ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
@@ -479,11 +489,11 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   Access : il ne renvoie qu'un statut et la version, jamais une donnée ; les en-têtes `Cf-Access-*` y sont
   forgeables, ne vous y fiez pas.
 - La première image poussée est **privée** sur ghcr.io : passez-la en publique si votre code peut l'être, sinon
-  gardez-la privée avec un jeton scellé ([image publique ou privée](#image-publique-ou-privée)). **construire**
+  gardez-la privée avec un jeton scellé ([image publique ou privée](#image-publique-ou-privée)). **livrer**
   avertit si l'image est publique, ou privée sans `imagePullSecrets` dans `deploy/<app>/`.
 
 Mettre le code dans le dépôt de déploiement est une **simplification pour la prise en main**. La cible, ce sont
-[deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `construire.yml` vont dans le dépôt de code ;
+[deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `livrer.yml` vont dans le dépôt de code ;
 la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
 (`repositories: <équipe>-deploy` dans `actions/create-github-app-token`) ; le workflow clone ce dépôt, y écrit
 l'image par `.github/scripts/image.sh` et y ouvre la PR. `promouvoir.yml` reste dans le dépôt de déploiement.

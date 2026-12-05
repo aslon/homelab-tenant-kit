@@ -33,9 +33,11 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
 - Une fusion sur `main` déploie, en 3 minutes environ. Une branche ne sert qu'à préparer une PR.
 - Livrer : PR qui change l'image (`newTag` et `digest`) dans `dev/kustomization.yaml`, puis, une fois validée, PR
   qui recopie **la même** image dans `prod/`. Jamais d'image reconstruite pour la prod.
-- Livraison automatique (dossier `app/` du modèle) : un push sur `main` qui touche `app/` lance **construire**
-  (tests, image sur ghcr.io, PR « dev: … ») ; **promouvoir**, lancé à la main, ouvre la PR « prod: … » avec la même
-  image ; une nouvelle PR ferme celles qu'elle remplace. **fumee**, après chaque fusion dans `deploy/`, attend
+- Livraison automatique (dossier `app/` du modèle) : un push sur `main` qui touche `app/` lance **livrer** (build,
+  PR « dev: … » fusionnée dès que ses checks sont verts, fumée de dev, puis PR « prod: … » avec la même image) ;
+  **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; **promouvoir**, à la
+  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. Chaque fumée réussie enregistre
+  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/`, attend
   `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
@@ -131,7 +133,7 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 ## Image privée
 
 - Publique seulement si le code peut l'être (l'image contient le code, en clair pour Python ou Node) ; sinon
-  privée, la cible pour du code non public. **construire** avertit : image publique, ou privée sans
+  privée, la cible pour du code non public. **livrer** avertit : image publique, ou privée sans
   `imagePullSecrets`.
 - Privée sur ghcr.io : compte machine (compte GitHub de l'équipe, créé pour le cluster, pas pour une personne) en
   **Read** sur le seul paquet, jeton classique `read:packages` à expiration
@@ -149,8 +151,9 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
   il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
-  workflows `construire.yml` et `promouvoir.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
-- Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **construire** existe.
+  workflows `livrer.yml` et `promouvoir.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
+- Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
+- Fusionner une PR « prod: » sans validation de l'équipe, ou faire fusionner la prod par un workflow.
 - Proposer un retour arrière autrement que par `git revert` sur `main`.
 - Retirer ou renommer un PVC sans l'accord explicite de l'équipe : ses données seraient perdues.
 
