@@ -9,6 +9,8 @@ Dans les exemples, `monequipe` est votre équipe et `hello` votre app.
 | Je veux… | Aller à |
 |---|---|
 | Remplacer la page d'exemple par mon application | [Déployer votre propre application](#déployer-votre-propre-application) |
+| Adapter mon app à la plateforme (port, proxy, réseau, surveillance) | [Préparer son application](#préparer-son-application) |
+| Construire l'image et livrer sans geste manuel | [Construire et livrer avec GitHub Actions](#construire-et-livrer-avec-github-actions) |
 | Déployer une nouvelle version | [Livrer une version](#livrer-une-version) |
 | Passer en production | [Passer en production, la première fois](#passer-en-production-la-première-fois) |
 | Voir les journaux de mon application | [Vos accès](#vos-accès) |
@@ -57,6 +59,83 @@ Chaque cluster ne lit que son dossier, et applique une fusion dans les 3 minutes
 
 Les deux clusters sont identiques ; votre app y porte le même namespace, `monequipe-hello`. Une seconde app =
 un second dossier `deploy/<app>/`, déclaré d'abord par l'admin (namespace et noms d'hôtes).
+
+### Kustomize en 2 minutes
+
+Chaque dossier contient un `kustomization.yaml`. Ce n'est pas une ressource Kubernetes : c'est la **recette** que suit
+[Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/), l'outil intégré à `kubectl`
+et utilisé par Argo CD. Il dit quels fichiers prendre et comment les ajuster. Le cluster dev rend
+`deploy/hello/dev/`, ce qui donne : `base/`, plus les réglages de `dev/`.
+
+| Rubrique de `dev/kustomization.yaml` | Rôle |
+|---|---|
+| `resources:` | Fichiers ou dossiers à inclure (`../base`, `page.yaml`…) |
+| `namespace:` | Namespace posé sur toutes les ressources (`monequipe-hello`) |
+| `labels:` | Label ajouté partout (`team: monequipe`, exigé par le homelab) |
+| `images:` | Image réelle : registre, `newTag`, `digest`. C'est ce qu'on change pour livrer une version. |
+| `patches:` | Retouches propres à l'environnement (nom d'hôte, page différente…) |
+
+**Règle** : une ressource (ConfigMap, Deployment…) vit dans **son propre fichier**, déclaré dans `resources:` ou
+`patches:`. Jamais dans `kustomization.yaml` lui-même : l'éditeur le signale (« Property data is not allowed »),
+et Kustomize le refuse (`invalid Kustomization: json: unknown field "data"`).
+
+**Les patches** modifient une ressource de `base/` pour un seul environnement, sans la recopier. Le modèle en utilise
+deux formes :
+
+- **Un fichier partiel** (`- path: page.yaml`) : il reprend le `kind` et le `name` de la ressource visée, et seulement
+  les champs à changer. Kustomize le fusionne avec la ressource de `base/` : les champs écrits remplacent ceux de
+  `base/`, les autres restent. Pour une ConfigMap, chaque clé de `data` écrite remplace la sienne, les autres clés
+  sont gardées.
+- **Une liste d'opérations** (`target:` puis `patch:` avec `op`, `path`, `value`) : pour changer un champ précis,
+  surtout dans une liste. Le modèle s'en sert pour le nom d'hôte de l'Ingress :
+
+  ```yaml
+  patches:
+    - target:
+        kind: Ingress
+        name: hello                         # la ressource visée
+      patch: |
+        - op: replace                       # replace, add ou remove
+          path: /spec/rules/0/host          # spec.rules[0].host
+          value: hello-dev.alson-lab.fr
+  ```
+
+  Le chemin suit la structure du YAML, et un nombre désigne un élément de liste à partir de 0. Un chemin qui
+  n'existe pas fait échouer le rendu : `kubectl kustomize` le montre avant la PR.
+
+Voir le résultat avant la PR, exactement ce que le cluster recevra :
+
+```bash
+kubectl kustomize deploy/hello/dev
+kubectl kustomize deploy/hello/prod
+```
+
+**Exemple : une page différente en dev et en prod.** La page `hello-page` est définie dans `base/app.yaml`, donc
+commune aux deux. Deux façons de la changer par environnement :
+
+- **Remplacer la page de `base/` (patch)** : la ConfigMap reste dans `base/`. `dev/page.yaml` contient la même
+  ConfigMap (même `name`) avec le texte de dev, déclarée dans `dev/kustomization.yaml` par `patches: - path: page.yaml`.
+  Même chose dans `prod/`. Utile quand la page de `base/` sert de défaut.
+- **Une page complète par environnement** : retirer la ConfigMap de `base/app.yaml`, puis mettre une ConfigMap complète
+  dans `dev/page.yaml` et une dans `prod/page.yaml`, déclarées dans `resources:` (à côté de `../base`). Laisser la
+  ConfigMap dans `base/` en plus la ferait exister deux fois : Kustomize refuse (« may not add resource with an
+  already registered id »).
+
+```yaml
+# dev/page.yaml (même contenu dans les deux cas)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello-page
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="fr"><meta charset="utf-8"><title>Hello</title>
+    <h1>Bonjour depuis le homelab (dev)</h1>
+    </html>
+```
+
+La page est montée sans `subPath` : après la fusion, le pod la voit en une minute environ, sans redémarrage.
 
 ### Isolation et suppression
 
@@ -224,36 +303,190 @@ Python, Node ou PHP, le **code source en clair**. Ne la publiez que si votre cod
 la visibilité d'une image (*package*) se règle à part de celle du dépôt (page du paquet, *Package settings*). Aucune
 image, publique ou privée, ne contient de secret : les secrets arrivent au démarrage ([Secrets](#secrets)).
 
+**Laquelle choisir.** Publique si votre code peut l'être (dépôt public, logiciel libre) : c'est le plus simple.
+Sinon, **privée** : c'est la cible pour tout code qui n'est pas public. Le workflow **construire** du modèle avertit
+dans les deux cas : image publique (votre code est lisible), ou image privée sans jeton déclaré (le cluster ne
+pourra pas la télécharger).
+
 Image **privée** : la plateforme ne fournit pas de registre ; vous gardez le vôtre et donnez au cluster un
 identifiant en **lecture seule, limité à cette image** :
 
 | Registre | Identifiant conseillé |
 |---|---|
-| `ghcr.io` | un **compte machine** GitHub, ajouté en lecture au seul paquet (page du paquet, *Manage access*), avec un jeton classique `read:packages` à expiration. Un jeton de votre compte personnel lirait tous vos paquets et ceux de vos organisations |
+| `ghcr.io` | un **compte machine** GitHub, en lecture sur le seul paquet, avec un jeton classique `read:packages` à expiration (pas à pas ci-dessous). Un jeton de votre compte personnel lirait tous vos paquets et ceux de vos organisations |
 | `quay.io` | un *robot account* en lecture sur le dépôt |
 | `docker.io` | un jeton d'accès limité au dépôt, en lecture |
 
-Scellez-le comme tout secret (le jeton est lu sans écho, il ne reste ni à l'écran ni dans l'historique), puis
-nommez-le dans le pod :
+**Pas à pas pour `ghcr.io`** (une fois, puis à chaque expiration du jeton) :
 
-```bash
-read -rs JETON   # collez le jeton, puis Entrée
-kubectl create secret docker-registry registre -n monequipe-hello \
-  --docker-server=ghcr.io --docker-username=<compte machine> --docker-password="$JETON" --dry-run=client -o yaml \
-  | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/registre.sealed.yaml
-unset JETON
-```
+1. **Le compte machine** : un compte GitHub ordinaire, créé pour un programme (ici, le cluster qui télécharge
+   l'image) et non pour une personne. Il n'a accès qu'à ce que vous lui ouvrez, le seul paquet en lecture, alors
+   qu'un jeton de votre compte lirait tous vos paquets ; il appartient à l'équipe et survit au départ d'un membre ;
+   s'il fuit, il ne permet que de télécharger cette image. Créez-le comme tout compte (par exemple
+   `<équipe>-lecture`), avec sa propre adresse de courriel et sa double authentification ; GitHub admet un compte
+   machine par personne. Personne ne s'en sert au quotidien : seulement pour créer le jeton, puis le renouveler. Une
+   GitHub App ne convient pas ici : ses jetons expirent au bout d'une heure.
+2. **Le droit de lecture**, depuis le compte qui possède l'image : la page du paquet (profil ou organisation →
+   **Packages** → `<app>`) → **Package settings** → **Manage access** → ajoutez le compte machine avec le rôle
+   **Read**. Si la page affiche un accès hérité du dépôt (*Inherited access*), décochez « Inherit access from source
+   repository » pour n'ouvrir que ce compte.
+3. **Le jeton**, connecté en compte machine : **Settings → Developer settings → Personal access tokens → Tokens
+   (classic) → Generate new token (classic)**, la seule case `read:packages`, une expiration (un an au plus). Notez la
+   date : à l'expiration, plus aucun pod ne démarre (`ImagePullBackOff`). Les jetons *fine-grained* ne lisent pas
+   ghcr.io.
+4. **Le Secret scellé**, une fois par environnement (le jeton est lu sans écho, il ne reste ni à l'écran ni dans
+   l'historique) :
 
-```yaml
-    spec:
-      imagePullSecrets:
-        - name: registre
-```
+   ```bash
+   read -rs JETON   # collez le jeton, puis Entrée
+   kubectl create secret docker-registry registre -n monequipe-hello \
+     --docker-server=ghcr.io --docker-username=<compte machine> --docker-password="$JETON" --dry-run=client -o yaml \
+     | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/registre.sealed.yaml
+   # puis la même commande avec sealing-prod.pem et deploy/hello/prod/registre.sealed.yaml
+   unset JETON
+   ```
 
-Même chose pour `prod/` avec `sealing-prod.pem`. Une autre équipe ne peut pas lancer votre image, même déjà présente
+5. **Le déclarer** : `registre.sealed.yaml` dans `resources:` de `deploy/hello/dev/kustomization.yaml` **et** de
+   `prod/kustomization.yaml`.
+6. **Le nommer dans le pod**, dans `deploy/hello/base/app.yaml` (les deux environnements ont leur Secret
+   `registre`), sous `spec.template.spec` du Deployment :
+
+   ```yaml
+       spec:
+         imagePullSecrets:
+           - name: registre
+   ```
+
+Une autre équipe ne peut pas lancer votre image, même déjà présente
 sur le serveur : le serveur ne réutilise une image privée en cache que pour un pod qui présente vos identifiants, et
 la redemande sinon au registre, qui refuse. Changer de jeton (rotation, expiration) : rescellez, fusionnez ; l'image
 est retirée une fois avec le nouveau jeton.
+
+## Préparer son application
+
+Ce que la plateforme attend de votre app, au-delà des règles du cluster. L'app d'exemple du modèle (`app/main.py`)
+le fait déjà.
+
+**L'app elle-même.**
+
+- Elle écoute sur `0.0.0.0` (pas `127.0.0.1`) et sur un port supérieur à 1024 (8080 dans le modèle).
+- Elle tourne sans root, sous un UID numérique (`USER 10001` dans le `Dockerfile`), dans une image `linux/amd64`.
+- Elle n'écrit que dans un volume ou un `emptyDir` : le reste du système de fichiers du conteneur est perdu au
+  redémarrage.
+- Sa configuration passe par des variables d'environnement, ses secrets par un [SealedSecret](#secrets) ; ses
+  journaux vont sur la sortie standard (c'est ce qu'Argo CD et `kubectl logs` affichent).
+- Elle a une route de santé qui répond 200 quand elle est prête (`/health`), visée par la `readinessProbe`. Pour
+  le [test de fumée](#construire-et-livrer-avec-github-actions), elle répond exactement `ok <tag>`, le tag de
+  l'image (passé au build : `APP_VERSION` dans le `Dockerfile` du modèle), et rien d'autre : en dev, ce chemin est
+  public (voir ci-dessous).
+- Elle s'arrête en moins de 30 s quand elle reçoit `SIGTERM`.
+- Elle tourne sous gVisor : essayez-la tôt en dev ; un refus d'appel système se lit dans les journaux du pod.
+- Ses ressources suivent sa consommation réelle : les valeurs du modèle (100m de CPU, 64 Mi de mémoire) suffisent à
+  la page d'exemple, pas à une app Python ou Node, qui en demande plutôt 100 à 500m et 128 à 512 Mi. Une mémoire trop
+  basse se voit en `OOMKilled` dans Argo CD : montez `limits.memory` dans `base/app.yaml`, dans la limite du
+  [quota](reference.md#les-règles) du namespace.
+- Avant la PR, lancez l'image sur votre poste avec les mêmes contraintes :
+  `docker run --rm --platform linux/amd64 --user 10001 -p 8080:8080 <image>` puis `http://localhost:8080/health`.
+
+**Une valeur différente en dev et en prod** (l'URL publique, un niveau de journaux, une option) : la valeur commune
+va dans `base/app.yaml`, celle qui diffère dans un patch de chaque environnement, par exemple `dev/env.yaml` :
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+spec:
+  template:
+    spec:
+      containers:
+        - name: web               # le conteneur visé, par son nom
+          env:
+            - name: APP_URL
+              value: https://hello-dev.alson-lab.fr
+```
+
+Déclarez-le dans `dev/kustomization.yaml` (`patches:` → `- path: env.yaml`), et faites de même dans `prod/` avec
+`https://hello.alson-lab.fr`. Les variables se fusionnent par nom avec celles de `base/` : une variable du patch
+remplace celle de même nom, les autres restent.
+
+**Derrière Cloudflare et Traefik.**
+
+- Le HTTPS se termine chez Cloudflare : votre app reçoit du HTTP, avec `X-Forwarded-Proto: http`, car Traefik ne
+  fait pas confiance aux en-têtes reçus. Ne redirigez donc pas vous-même vers `https` (boucle de redirections) :
+  donnez à l'app son **URL publique** en configuration (`https://<app>-dev.alson-lab.fr` en dev,
+  `https://<app>.alson-lab.fr` en prod) pour ses liens, ses redirections de connexion et ses cookies `Secure`.
+- L'adresse IP du visiteur est dans l'en-tête `Cf-Connecting-Ip` ; `X-Forwarded-For` ne contient qu'une adresse
+  interne.
+- Cloudflare limite une requête à 100 Mo (refus `413`) et attend la réponse 100 s au plus (erreur `524`) : découpez
+  les gros envois, et confiez les traitements longs à un Job ou à une tâche de fond. Les WebSocket passent.
+- En dev, Access demande une connexion par navigateur avant chaque visite : une app mobile, un script ou un webhook
+  externe (paiement, GitHub…) n'atteint pas votre app de dev. Testez ces appels contre la prod, ou parlez-en à
+  l'admin (aucun jeton de service Access n'est fourni aujourd'hui).
+- Un seul nom d'hôte par app : un front et son API partagent l'hôte et se répartissent par chemin (`/` vers le
+  Service du front, `/api` vers celui de l'API, dans le même Ingress), ou deviennent deux apps, demandées à l'admin.
+
+**Le réseau sortant.** Seuls les ports 80 et 443 sortent vers Internet (autres ports sur demande à l'admin) :
+
+- un courriel s'envoie par l'API HTTPS d'un service d'envoi, pas en SMTP (25, 587) ;
+- une base de données externe (5432, 3306…) demande l'ouverture de son port ;
+- une app n'en joint aucune autre par le réseau interne, même de votre équipe : elle passe par son URL publique
+  (une app de dev, protégée par Access, n'est pas joignable ainsi).
+
+**Les données.** Une base SQLite ou un volume demande une seule réplique et `strategy: Recreate`, et les
+migrations se lancent au démarrage : voir l'[exemple SQLite](#exemple--une-app-avec-une-base-sqlite). La sauvegarde
+est à votre charge ([vos données](#vos-données)). Revenir à l'image précédente (`git revert`) ne défait pas une migration : écrivez des
+migrations que la version précédente supporte (ajouter une colonne, puis retirer l'ancienne dans une livraison
+suivante), et sauvegardez avant toute promotion en prod qui migre.
+
+**Surveiller sa production.** Vous voyez les journaux des pods en cours d'exécution, ni métriques ni alertes : un
+pod redémarré a perdu les siens. Faites surveiller la route de santé de la prod (`https://<app>.alson-lab.fr/health`)
+par un service de supervision externe, et envoyez vos journaux à un service externe (en HTTPS) si vous devez les
+garder.
+
+## Construire et livrer avec GitHub Actions
+
+Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étape 5) :
+
+- **construire** (`.github/workflows/construire.yml`), à chaque push sur `main` qui touche `app/` : tests, image
+  `linux/amd64` poussée sur `ghcr.io/<compte>/<app>:sha-<commit>`, puis une PR qui écrit ce tag et son digest dans
+  `deploy/<app>/dev/kustomization.yaml`. Fusionner cette PR déploie en dev.
+- **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow) : une PR qui recopie
+  dans `prod/` l'image de `dev/`, même tag et même digest. Fusionner cette PR déploie en prod.
+- Les deux ouvrent leurs PR avec une **GitHub App** de l'équipe (variable `HOMELAB_APP_CLIENT_ID`, secret
+  `HOMELAB_APP_PRIVATE_KEY`) : GitHub ne lance aucune CI sur une PR ouverte par le jeton par défaut des workflows, et
+  le check `homelab / verifier` ne tournerait pas. Sans App, les PR s'ouvrent quand même ; fermez-les puis rouvrez-les
+  pour lancer la CI.
+- Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
+  ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
+- **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
+  `uv.lock`, `package-lock.json`) et ajoutez leur écosystème (`pip`, `npm`…) au `.github/dependabot.yml`, comme
+  l'image de base (`docker`, déjà là). Une PR Dependabot fusionnée touche `app/` : **construire** relance tests et
+  image, et ouvre la PR « dev: … ».
+- **Image privée sur un compte GitHub Free** : 500 Mo de stockage et 1 Go de transfert par mois hors Actions
+  (téléchargements du cluster compris) ; au-delà, GitHub facture ou refuse. Chaque build ajoute une version (environ
+  50 Mo pour l'exemple) : supprimez les anciennes (page du paquet → **Package settings** → versions), en gardant
+  celles de `dev/` et `prod/`. Une image publique n'a pas ces limites.
+- **fumee** (`.github/workflows/fumee.yml`), après chaque fusion qui touche `deploy/<app>/dev`, `prod` ou
+  `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
+  `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Ce test
+  dit enfin, dans GitHub, si le déploiement a réussi. Lancement à la main : Actions → fumee → Run workflow ; à
+  couper : variable de dépôt `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
+- **En dev, `/health` est derrière Access** comme le reste : demandez à l'admin `smoke: true` pour votre app, qui
+  ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
+  derrière Access). Sans cela, le test de dev est sauté, sans échec ; en prod, il tourne d'office (app publique),
+  sauf pour une app protégée par Access (`access: true`), sautée de même. Ce chemin est public et non journalisé par
+  Access : il ne renvoie qu'un statut et la version, jamais une donnée ; les en-têtes `Cf-Access-*` y sont
+  forgeables, ne vous y fiez pas.
+- La première image poussée est **privée** sur ghcr.io : passez-la en publique si votre code peut l'être, sinon
+  gardez-la privée avec un jeton scellé ([image publique ou privée](#image-publique-ou-privée)). **construire**
+  avertit si l'image est publique, ou privée sans `imagePullSecrets` dans `deploy/<app>/`.
+
+Mettre le code dans le dépôt de déploiement est une **simplification pour la prise en main**. La cible, ce sont
+[deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `construire.yml` vont dans le dépôt de code ;
+la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
+(`repositories: <équipe>-deploy` dans `actions/create-github-app-token`) ; le workflow clone ce dépôt, y écrit
+l'image par `.github/scripts/image.sh` et y ouvre la PR. `promouvoir.yml` reste dans le dépôt de déploiement.
 
 ## Livrer une version
 
@@ -312,6 +545,10 @@ modèle) rejoue **les règles réelles des clusters** dans un cluster jetable, s
 - **Vert ne veut pas dire admis** : la CI suppose les valeurs par défaut de votre équipe (une app par dossier,
   exposée en `<app>-dev.alson-lab.fr` et `<app>.alson-lab.fr`) et ne voit ni la compatibilité gVisor de votre image
   ni le déchiffrement de vos SealedSecret. Argo CD reste le juge ; un écart entre les deux, signalez-le à l'admin.
+- **Assistant de code** (Claude Code, Codex, Cursor, Zed…) : `AGENTS.md`, à la racine du dépôt, lui donne le
+  contexte et les règles du homelab ; `CLAUDE.md` l'importe. Il vient du kit : ne le modifiez pas, ajoutez vos
+  propres consignes dans `CLAUDE.md`. La CI avertit, sans échouer, s'il manque ou ne correspond plus à la version du
+  kit, avec la commande pour le mettre à jour.
 
 ### Mettre à jour la CI (PR Dependabot)
 
@@ -446,6 +683,23 @@ Ajoutez le fichier aux `resources` de `deploy/hello/dev/kustomization.yaml`, et 
 pour `prod/` (valeur de prod, autre fichier). Le Secret apparaît sous le même nom, `hello-cle`, lisible par vos pods
 (`envFrom`, `secretKeyRef` ou volume). Commande lancée hors de toute connexion au cluster : `kubeseal --cert` n'en
 a pas besoin.
+
+Passer le secret à l'app, dans le Deployment (dans `base/` si le Secret existe en dev et en prod, sinon par un patch
+du seul environnement qui l'a) :
+
+```yaml
+env:
+  - name: API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: hello-cle
+        key: API_KEY
+```
+
+Ou toutes les clés d'un coup : `envFrom: [{secretRef: {name: hello-cle}}]`. Un Deployment qui cite un Secret absent
+de son environnement ne démarre pas (`CreateContainerConfigError`). Pour changer une valeur : rechiffrer, remplacer
+le fichier, puis, après la fusion, relancer le Deployment (« Restart » dans Argo CD) : une variable d'environnement
+n'est relue qu'au redémarrage du pod.
 
 ## Arrivée et départ d'un membre
 

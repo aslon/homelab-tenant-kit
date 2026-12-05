@@ -1,0 +1,176 @@
+# Consignes pour un assistant de code : dépôt de déploiement d'une équipe du homelab
+
+Ce dépôt décrit ce qui tourne pour l'équipe sur le homelab (Kubernetes, Argo CD). Il ne contient pas de code
+applicatif : seulement le déploiement. Lis ces consignes avant de modifier quoi que ce soit.
+
+Ce fichier vient du kit du homelab et se met à jour avec lui : ne le modifie pas. Les consignes propres à l'équipe
+vont dans un autre fichier (par exemple `CLAUDE.md`, après sa ligne `@AGENTS.md`).
+
+## Contexte : la plateforme autour de ce dépôt
+
+Un seul serveur, sur une fibre domestique, sans engagement de disponibilité. Deux clusters Kubernetes (k3s)
+identiques : **dev** pour essayer, **prod** pour les utilisateurs. L'équipe n'a accès à aucun serveur : elle livre
+uniquement par ce dépôt.
+
+| Brique | Rôle pour l'équipe |
+|---|---|
+| **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; l'équipe y voit ses seules Applications : état, journaux, relance ; « Sync » en dev seulement. C'est là, et nulle part ailleurs, qu'on voit une livraison refusée ou en échec. |
+| **Authentik** (un par cluster) | Identité : connexion par le compte GitHub déclaré à l'admin, plus une double authentification propre à Authentik. |
+| **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres de l'équipe seulement) ; l'app de prod est publique, sauf demande. |
+| **Traefik** | Routeur HTTP : l'Ingress de l'app relie son nom d'hôte au Service. Il est réglé par la plateforme, d'où l'interdiction des annotations Traefik. |
+| **gVisor** | Bac à sable de chaque pod : certaines apps n'y fonctionnent pas, et les écritures disque sont plus lentes. |
+| **Sealed Secrets** | Les secrets sont chiffrés avec `kubeseal`, une clé publique par cluster (`sealing-dev.pem`, `sealing-prod.pem`) ; seul le cluster visé peut les déchiffrer. |
+| **Stockage** | `tenant-local`, sur le disque du serveur. **Aucune sauvegarde par la plateforme** : l'équipe sauvegarde ses données elle-même. Un volume (PVC) retiré de `main` est **supprimé avec ses données** : chaque PVC qui porte des données doit avoir l'annotation `argocd.argoproj.io/sync-options: Prune=false,Delete=false`. |
+| **kubectl** | En dev seulement : lecture et `exec` dans les namespaces de l'équipe, par un tunnel et Authentik. Il ne modifie pas les ressources (le déploiement reste la fusion). Pas d'accès en prod. |
+
+Ce que l'admin fixe, et que l'équipe ne change pas : le nom de l'équipe, les apps, leurs noms d'hôte et leurs
+namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les membres.
+
+## Principe
+
+- Dev et prod sont deux **dossiers** sur `main`, pas des branches : `deploy/<app>/dev/` (cluster dev),
+  `deploy/<app>/prod/` (cluster prod), `deploy/<app>/base/` (les deux).
+- Une fusion sur `main` déploie, en 3 minutes environ. Une branche ne sert qu'à préparer une PR.
+- Livrer : PR qui change l'image (`newTag` et `digest`) dans `dev/kustomization.yaml`, puis, une fois validée, PR
+  qui recopie **la même** image dans `prod/`. Jamais d'image reconstruite pour la prod.
+- Livraison automatique (dossier `app/` du modèle) : un push sur `main` qui touche `app/` lance **construire**
+  (tests, image sur ghcr.io, PR « dev: … ») ; **promouvoir**, lancé à la main, ouvre la PR « prod: … » avec la même
+  image ; une nouvelle PR ferme celles qu'elle remplace. **fumee**, après chaque fusion dans `deploy/`, attend
+  `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
+  code séparé.
+
+## Kustomize
+
+- `kustomization.yaml` est une recette (`resources`, `namespace`, `labels`, `images`, `patches`), jamais une
+  ressource : une ConfigMap, un Deployment, etc. vont dans leur propre fichier, déclaré dans `resources:` ou
+  `patches:`.
+- Une même ressource (kind et name) n'existe qu'une fois : dans `base/`, ou dans chaque environnement. Pour la
+  changer dans un seul environnement, un patch dans `dev/` ou `prod/`.
+
+## Règles du cluster (refus en CI ou dans Argo CD)
+
+- Image : `nom:tag@sha256:…`, jamais `latest`, registres `rg.fr-par.scw.cloud`, `docker.io`, `ghcr.io`,
+  `registry.k8s.io`, `quay.io`.
+- Pod : `runtimeClassName: gvisor`, pas de root, `allowPrivilegeEscalation: false`, `drop: [ALL]`, seccomp
+  `RuntimeDefault`, port supérieur à 1024, `terminationGracePeriodSeconds` au plus 30.
+- Chaque conteneur : `limits` cpu, memory et ephemeral-storage ; chaque `emptyDir` : `sizeLimit`.
+- Labels `app` et `team` (le nom de l'équipe) sur Deployment, StatefulSet, CronJob et Job.
+- Ingress : classe `traefik`, le nom d'hôte de l'app et lui seul, aucune annotation Traefik, pas de
+  `defaultBackend`. Seule exception : une app protégée par Access (`access: true`, décidé par l'admin) porte sur
+  chaque Ingress `traefik.ingress.kubernetes.io/router.entrypoints: web`.
+- Service : ni `externalIPs`, ni `ExternalName`, ni NodePort, ni LoadBalancer.
+- Volume : `storageClassName: tenant-local` écrit explicitement, 1 à 10 Gi. Secret : seulement en SealedSecret,
+  portée strict.
+- Types acceptés : ConfigMap, PersistentVolumeClaim, Service, ServiceAccount, Deployment, StatefulSet,
+  HorizontalPodAutoscaler, CronJob, Job, SealedSecret, Ingress, PodDisruptionBudget.
+
+## Préparer son application
+
+- Écouter sur `0.0.0.0`, port supérieur à 1024 ; UID numérique (`USER 10001`), image `linux/amd64`.
+- `/health` répond exactement `ok <tag>` (tag de l'image, `APP_VERSION` au build) et rien d'autre : en dev, avec
+  `smoke: true` (décidé par l'admin), ce chemin est public, non journalisé par Access, en-têtes `Cf-Access-*`
+  forgeables.
+- N'écrire que dans un volume ou un `emptyDir` ; configuration par variables d'environnement ; journaux sur la sortie
+  standard ; route de santé (`/health`) ; arrêt en moins de 30 s à `SIGTERM`.
+- HTTPS terminé chez Cloudflare : l'app reçoit `X-Forwarded-Proto: http`. Pas de redirection vers `https` dans l'app
+  (boucle) ; l'URL publique (`https://<app>-dev.alson-lab.fr`, `https://<app>.alson-lab.fr`) se donne en
+  configuration. IP du visiteur : `Cf-Connecting-Ip`.
+- Cloudflare : 100 Mo par requête (`413`), réponse en 100 s au plus (`524`) : traitements longs dans un Job.
+- Sortie vers Internet en 80 et 443 seulement : courriel par API HTTPS, pas en SMTP ; aucune app jointe par le réseau
+  interne, même de l'équipe.
+- SQLite ou volume : une réplique, `strategy: Recreate`, migrations au démarrage. Un retour arrière d'image ne
+  défait pas une migration : migrations compatibles avec la version précédente, sauvegarde avant une promotion en
+  prod qui migre.
+- Dépendances de l'app épinglées (fichier de verrouillage), leur écosystème ajouté à `.github/dependabot.yml`.
+- Ni métriques ni alertes fournies : supervision externe de `https://<app>.alson-lab.fr/health`.
+- Ressources : le modèle (100m, 64 Mi) ne suffit pas à une app Python ou Node (plutôt 100 à 500m, 128 à 512 Mi) ;
+  `OOMKilled` = monter `limits.memory`, dans le quota du namespace.
+- Essai local : `docker run --rm --platform linux/amd64 --user 10001 -p 8080:8080 <image>`.
+- Valeur différente en dev et en prod : commune dans `base/`, la différence dans un patch par environnement
+  (`dev/env.yaml` : Deployment, conteneur par son nom, `env`), déclaré dans `patches:` ; fusion par nom de variable.
+- Dev derrière Access (connexion par navigateur) : ni app mobile, ni script, ni webhook externe n'atteint la dev ;
+  aucun jeton de service Access fourni.
+- Un seul hôte par app : front et API sur le même hôte, répartis par chemin dans un Ingress (`/`, `/api`), ou deux
+  apps demandées à l'admin.
+
+## Secrets : du chiffrement à l'app
+
+Jamais de `Secret` en clair : un **SealedSecret par environnement**, chiffré avec le certificat public du cluster
+visé (`sealing-dev.pem`, `sealing-prod.pem`, remis par l'admin), portée `strict`. Il ne se déchiffre que dans son
+cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinaire, lisible par les pods de l'app.
+
+1. **Chiffrer.** La commande est lancée par un membre de l'équipe, qui tape la valeur lui-même. L'assistant prépare
+   la commande avec `…` à la place de la valeur : il ne demande jamais un secret, ne l'écrit dans aucun fichier et
+   ne le fait passer par aucun message. `kubeseal --cert` travaille hors connexion.
+
+   ```bash
+   kubectl create secret generic <app>-cle -n <équipe>-<app> \
+     --from-literal=API_KEY='…' --dry-run=client -o yaml \
+     | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/<app>/dev/<app>-cle.sealed.yaml
+   ```
+
+   Même chose pour la prod, avec `sealing-prod.pem`, la valeur de prod et `deploy/<app>/prod/<app>-cle.sealed.yaml`.
+2. **Déclarer** chaque fichier dans `resources:` de `dev/kustomization.yaml` et de `prod/kustomization.yaml`.
+3. **Passer à l'app**, dans le Deployment (dans `base/` si le Secret existe dans les deux environnements, sinon par
+   un patch du seul environnement qui l'a) :
+
+   ```yaml
+   env:
+     - name: API_KEY
+       valueFrom:
+         secretKeyRef:
+           name: <app>-cle
+           key: API_KEY
+   ```
+
+   Ou toutes les clés d'un coup : `envFrom: [{secretRef: {name: <app>-cle}}]`. Un Deployment qui cite un Secret
+   absent de son environnement ne démarre pas (`CreateContainerConfigError`).
+4. **Changer une valeur** : rechiffrer et remplacer le fichier. Une variable d'environnement n'est relue qu'au
+   redémarrage du pod : relancer le Deployment (« Restart » dans Argo CD) après la fusion.
+
+## Image privée
+
+- Publique seulement si le code peut l'être (l'image contient le code, en clair pour Python ou Node) ; sinon
+  privée, la cible pour du code non public. **construire** avertit : image publique, ou privée sans
+  `imagePullSecrets`.
+- Privée sur ghcr.io : compte machine (compte GitHub de l'équipe, créé pour le cluster, pas pour une personne) en
+  **Read** sur le seul paquet, jeton classique `read:packages` à expiration
+  (pas de jeton *fine-grained*), créés par un membre de l'équipe ; l'assistant ne manipule jamais le jeton.
+- Secret `registre` de type `docker-registry`, scellé pour dev et pour prod comme tout secret, déclaré dans
+  `resources:` des deux environnements, nommé dans `base/app.yaml` (`imagePullSecrets: [{name: registre}]`).
+- Jeton expiré : `ImagePullBackOff` ; rescellez avec un nouveau jeton.
+- GitHub Free : 500 Mo de stockage et 1 Go de transfert par mois pour les images privées ; supprimer les anciennes
+  versions, garder celles de `dev/` et `prod/`.
+
+## Ne jamais
+
+- Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>-dev.alson-lab.fr` en
+  dev, `<app>.alson-lab.fr` en prod). Un autre nom est refusé.
+- Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
+- Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
+  il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
+  workflows `construire.yml` et `promouvoir.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
+- Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **construire** existe.
+- Proposer un retour arrière autrement que par `git revert` sur `main`.
+- Retirer ou renommer un PVC sans l'accord explicite de l'équipe : ses données seraient perdues.
+
+## Avant de proposer une PR
+
+1. `kubectl kustomize deploy/<app>/dev` et `kubectl kustomize deploy/<app>/prod` : le rendu doit réussir. C'est
+   exactement ce que chaque cluster recevra.
+2. Un changement de `base/` part dans les deux clusters : le signaler dans la PR.
+3. Après la PR, le check `homelab / verifier` doit être vert ; un refus cite la règle (voir la référence).
+
+## Sources publiques (version à jour, étiquette v1 du kit)
+
+Si ce fichier et ces sources se contredisent, les sources font foi.
+
+- Kit (CI, règles, doc) : <https://github.com/aslon/homelab-tenant-kit>
+  - Vue d'ensemble : <https://raw.githubusercontent.com/aslon/homelab-tenant-kit/v1/docs/vue-ensemble.md>
+  - Usage courant : <https://raw.githubusercontent.com/aslon/homelab-tenant-kit/v1/docs/usage.md>
+  - Règles et messages de refus : <https://raw.githubusercontent.com/aslon/homelab-tenant-kit/v1/docs/reference.md>
+  - Règles exactes appliquées par les clusters :
+    <https://raw.githubusercontent.com/aslon/homelab-tenant-kit/v1/regles/admission.yaml>
+  - Types de ressources acceptés : <https://raw.githubusercontent.com/aslon/homelab-tenant-kit/v1/regles/types.txt>
+  - Exemple accepté et exemple refusé par la CI : <https://github.com/aslon/homelab-tenant-kit/tree/v1/exemples>
+- Modèle de dépôt (structure de référence de ce dépôt) : <https://github.com/aslon/homelab-tenant-template>

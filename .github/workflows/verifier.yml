@@ -68,6 +68,11 @@ jobs:
           # github.workflow_ref = <dépôt appelant>/<chemin du workflow>@<ref> ; le fichier est dans le checkout.
           chemin="${WORKFLOW_REF#"$DEPOT_APPELANT"/}"; chemin="${chemin%%@*}"
           .homelab-kit/version-kit.sh "$chemin" "$VERSION_KIT"
+      - name: Consignes des assistants de code (AGENTS.md, avertissement seul)
+        env:
+          VERSION_KIT: ${{ inputs.version-kit }}
+        run: |
+          .homelab-kit/agents.sh . .homelab-kit "$VERSION_KIT"
       - name: Kit (règles courantes)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
