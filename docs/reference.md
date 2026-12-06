@@ -78,15 +78,19 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
 | livrer : `Not Found` à l'étape « Jeton de la GitHub App » | App non installée sur le dépôt | **Install App** → ce dépôt (README du modèle, étape 5) |
-| livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » : App absente, ou PR ouverte par `GITHUB_TOKEN` | Créer ou installer l'App ; fermer puis rouvrir la PR |
-| livrer : « Fusion impossible » | Approbation obligatoire dans le ruleset de `main`, ou conflit | Retirer l'approbation obligatoire ([usage](usage.md#livrer-une-version)) ; sinon résoudre le conflit |
-| livrer : « Prod non proposée » (aucune version proposée) | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Vérifier dev, puis **Actions → promouvoir** ; ou demander `smoke: true` à l'admin |
+| livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
+| livrer : « Check en échec » | Un check rouge sur la PR « dev: » (le homelab refuse `deploy/`) ; la PR reste ouverte, rien n'est déployé | Lire le check, corriger `deploy/` ou `app/` : la livraison suivante remplace la PR |
+| livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé, ou conflit | Retirer ces règles ([usage](usage.md#livrer-une-version)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
+| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin ; en attendant, vérifier dev, puis **Actions → promouvoir** |
+| « Sans GitHub App » (avertissement de livrer, publier ou promouvoir) | Variable `HOMELAB_APP_CLIENT_ID` ou secret `HOMELAB_APP_PRIVATE_KEY` absent | Créer l'App (README du modèle, section 5) ; d'ici là, fermer et rouvrir chaque PR pour lancer la CI |
+| « Test de fumée sauté » | `/health` derrière Access : dev sans `smoke: true`, ou app de prod `access: true` | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, demander `smoke: true` |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
 | « Image privée sans jeton » (avertissement), puis `ImagePullBackOff` | Image privée sur ghcr.io, sans `imagePullSecrets` | Image publique, ou jeton scellé ([image publique ou privée](usage.md#image-publique-ou-privée)) |
 | « Mettez version-kit au même SHA que uses: » | PR Dependabot du kit : `version-kit` pas mis à jour | Recopier le SHA de `uses:` dans `version-kit` |
 | publier : « Prod sans cette version » | « fumée prod » relancée (Re-run) avant la fusion de la PR prod du run, ou prod changée depuis | Fusionner la PR prod du run : la fumée se relance seule |
 | publier : « Version vX.Y.Z refusée » (release redevenue brouillon) | Le commit de la release n'a pas d'image, n'est pas ce qui tourne en dev, ou sa fumée de dev n'a pas réussi | Publier le brouillon tenu par **livrer** (sa cible est le commit vérifié en dev), après une livraison verte |
 | « PR remplacées non fermées » (avertissement) | API GitHub indisponible pendant la livraison | Fermer à la main les anciennes PR de livraison |
+| « Statut prod non écrit », « Notes de vX.Y.Z non mises à jour », « Étiquette livraison non posée », « Nom vX.Y.Z non ajouté à l'image » (avertissements) | API GitHub ou registre en erreur passagère ; sans effet sur le déploiement | Rien d'obligatoire : **Deployments → prod** fait foi ; la PR non étiquetée apparaîtra dans les notes de version |
 | `kubectl` : `Forbidden` | Action hors de vos droits (lecture et `exec` seulement), ou mauvaise identité | Voir l'[usage](usage.md#kubectl-sur-dev) ; `kubectl oidc-login clean` |
 
 ## Ce que le homelab ne garantit pas
@@ -102,7 +106,7 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 - **Notifications** : aucune de la plateforme. Avec le modèle, un run rouge de **livrer** ou **fumee** (courriel
   d'échec de GitHub, onglet Actions, Deployments) signale l'échec ; Argo CD en montre la cause.
 - **Délai** : Argo CD relit votre dépôt de déploiement toutes les 3 minutes environ (pas de webhook).
-- **Retour arrière** : par `git revert` sur `main`. Le retour arrière de l'interface d'Argo CD est refusé, la
+- **Retour arrière** : par `git revert` sur `main`, ou **Actions → promouvoir** avec une version publiée. Le retour arrière de l'interface d'Argo CD est refusé, la
   synchronisation étant automatique : `main` reste la seule vérité. Un revert remet les manifests et l'image, pas
   les données : une migration de schéma déjà jouée, un volume déjà modifié restent en l'état ; prévoyez des
   migrations compatibles avec la version précédente.

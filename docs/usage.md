@@ -456,7 +456,7 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   en dev) ; **fumée dev** (`/health` répond `ok <tag>`) ; **version proposée** (le brouillon de release, ci-dessous).
   Run vert = dev livrée et vérifiée, rien d'autre. Une étape rouge arrête le pipeline : aucune version proposée.
   **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : aucune version non plus,
-  avertissement « Prod non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR « dev: » est
+  avertissement « Version non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR « dev: » est
   déjà fusionnée, dev garde cette version ; corrigez par une nouvelle livraison ou un `git revert`.
 - **Les versions** : une release GitHub = un tag Git (`v1.4.1`, nom fixe d'un commit) + une page dans l'onglet
   **Releases** (titre, notes, date). Numéro en version sémantique `MAJEUR.MINEUR.CORRECTIF` : correction sans
@@ -469,7 +469,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   Tout ce qui part en dev n'a pas à partir en prod : publiez quand dev vous convient (**Releases** → le brouillon →
   **Publish release** ; lien direct en tête du résumé du run **livrer**, « Mettre en prod » ; ou
   `gh release edit <version> --draft=false`). Le badge **Latest** des Releases (colonne de droite du dépôt) désigne la
-  version en prod : **publier** le laisse sur celle qui y tourne jusqu'à la fumée prod de la nouvelle.
+  version en prod : **publier** le laisse sur celle qui y tourne jusqu'à la fumée prod de la nouvelle. Après un
+  `git revert` ou un **promouvoir**, l'état affiché dans **Releases** (✅, Latest) peut rester sur la version
+  défaite : **Deployments → prod** fait foi.
 - **publier** (`.github/workflows/publier.yml`), à la publication d'une release, sur un graphe : **vérification**
   (l'image `sha-<12>` du commit de la release existe, c'est celle de dev, même digest, et le run **livrer** de ce
   commit a réussi sa fumée de dev ; sinon la release redevient brouillon et son tag est supprimé, avec l'erreur
@@ -487,7 +489,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   bloquées en attente.
 - **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
   poussée est reprise (même digest), jamais reconstruite ; image déjà en place : notice « Rien à livrer », aucune
-  PR. Les livraisons passent une à la fois, dans l'ordre des fusions. Chaque PR de livraison vient de la branche
+  PR. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
+  (run gris, normal). Même chose pour **publier** : deux releases publiées coup sur coup, celle du milieu reste
+  sans PR prod. Chaque PR de livraison vient de la branche
   `livraison/<app>-<env>-<tag>-<8 caractères du digest>` et ne change que `deploy/<app>/<env>/kustomization.yaml`.
 - **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow), hors release : sans
   version, la PR « prod: » de ce qui est en dev ; avec une version publiée (`v1.4.0`), la PR qui remet son image en
@@ -497,8 +501,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App (et
   avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions → General**), la
   PR « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI,
-  fusionnez-la ; la version se propose à la livraison suivante (ou **promouvoir**), et les PR prod se ferment et se
-  rouvrent de même.
+  fusionnez-la. Dev n'est alors vérifié par aucune fumée, aucune version n'est proposée et une release publiée est
+  refusée : la prod passe seulement par **promouvoir** (fermez et rouvrez aussi sa PR).
 - Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
   ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
 - **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
@@ -528,7 +532,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
   derrière Access). Sans cela, le test de dev est sauté, sans échec, et **livrer** ne propose aucune version ; en
   prod, il tourne d'office (app publique),
-  sauf pour une app protégée par Access (`access: true`), sautée de même. Ce chemin est public et non journalisé par
+  sauf pour une app protégée par Access (`access: true`), sautée de même (✅ dans **Releases** veut alors dire
+  déployée, pas vérifiée). Ce chemin est public et non journalisé par
   Access : il ne renvoie qu'un statut et la version, jamais une donnée ; les en-têtes `Cf-Access-*` y sont
   forgeables, ne vous y fiez pas.
 - La première image poussée est **privée** sur ghcr.io : passez-la en publique si votre code peut l'être, sinon
@@ -541,8 +546,11 @@ la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme l
 (`repositories: <équipe>-deploy` dans `actions/create-github-app-token`). `livrer.yml` est alors à adapter : checkout
 du dépôt de déploiement (avec le jeton de l'App), `GH_REPO=<propriétaire>/<équipe>-deploy` pour `gh`, jeton de l'App
 aussi pour lire les checks (`GH_TOKEN_LECTURE` : le `GITHUB_TOKEN` du dépôt de code ne voit pas ceux de l'autre
-dépôt), et la fumée de dev lit `deploy/` dans ce checkout. `publier.yml`, `promouvoir.yml`, `fumee.yml` et les scripts restent dans
-le dépôt de déploiement.
+dépôt), et la fumée de dev lit `deploy/` dans ce checkout. Les releases vivent alors dans le dépôt de code (là où
+tourne **livrer** et son brouillon) : `publier.yml` et `verifier-version.sh` y vont aussi et ouvrent la PR prod sur le
+dépôt de déploiement, comme **livrer** pour dev (à adapter : runs de **livrer** et image lus dans le dépôt de code,
+`deploy/` dans le checkout du dépôt de déploiement). `promouvoir.yml`, `fumee.yml` et leurs scripts restent dans le
+dépôt de déploiement.
 
 ## Livrer une version
 

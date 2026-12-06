@@ -1,7 +1,7 @@
 # Consignes pour un assistant de code : dépôt de déploiement d'une équipe du homelab
 
-Ce dépôt décrit ce qui tourne pour l'équipe sur le homelab (Kubernetes, Argo CD). Il ne contient pas de code
-applicatif : seulement le déploiement. Lis ces consignes avant de modifier quoi que ce soit.
+Ce dépôt décrit ce qui tourne pour l'équipe sur le homelab (Kubernetes, Argo CD). Il décrit le déploiement ; le
+dossier `app/` (code et build) n'y est qu'une simplification pour la prise en main (voir Principe). Lis ces consignes avant de modifier quoi que ce soit.
 
 Ce fichier vient du kit du homelab et se met à jour avec lui : ne le modifie pas. Les consignes propres à l'équipe
 vont dans un autre fichier (par exemple `CLAUDE.md`, après sa ligne `@AGENTS.md`).
@@ -162,7 +162,8 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
   workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
 - Fusionner une PR « prod: » ou publier une release sans validation de l'équipe, ou faire fusionner la prod par un workflow.
-- Proposer un retour arrière autrement que par `git revert` sur `main`.
+- Proposer un retour arrière autrement que par `main` : `git revert` de la PR, ou **promouvoir** avec une version
+  publiée (jamais le retour arrière de l'interface d'Argo CD).
 - Retirer ou renommer un PVC sans l'accord explicite de l'équipe : ses données seraient perdues.
 
 ## Avant de proposer une PR
