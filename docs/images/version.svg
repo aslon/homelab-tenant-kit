@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" width="760" height="800" role="img" aria-labelledby="t d">
   <title id="t">Le chemin d'une version</title>
-  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : tests et build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, fumée de dev, puis brouillon de version (numéro + 1 sur la correction). Vous : publier la version quand dev vous convient, numéro modifiable. Automatique, workflow publier : vérification que l'image est celle de dev, puis PR « prod: … (v1.4.1) » avec la même image. Vous : relire et fusionner la PR prod, c'est valider la prod ; Argo CD déploie et la fumée prod se relance dans le run publier. Retour arrière : git revert de la PR, ou promouvoir une ancienne version.</desc>
+  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : tests et build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, fumée de dev, puis brouillon de version (numéro + 1 sur la correction). Vous : publier la version quand dev vous convient, par le lien « Mettre en prod » du résumé de livrer, numéro modifiable. Automatique, workflow publier : vérification que l'image est celle de dev, puis PR « prod: … (v1.4.1) » avec la même image. Vous : relire et fusionner la PR prod, c'est valider la prod ; Argo CD déploie, la fumée prod se relance dans le run publier, puis la version passe ✅ et reçoit le badge Latest des Releases, qui désigne la version en prod. Retour arrière : git revert de la PR, ou promouvoir une ancienne version.</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -57,7 +57,7 @@
   <rect class="vous" x="24" y="444" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="462">VOUS</text>
   <text class="titre" x="380" y="471">Quand dev vous convient, vous publiez la version</text>
-  <text class="sous" x="380" y="494">Releases → le brouillon → numéro à changer si besoin → Publish</text>
+  <text class="sous" x="380" y="494">Lien « Mettre en prod » du résumé de livrer → numéro si besoin → Publish release</text>
   <path class="fleche" d="M380 518 v22 M375 535 l5 5 l5 -5"/>
 
   <rect class="bande" x="14" y="546" width="732" height="102" rx="12"/>
@@ -71,7 +71,7 @@
   <rect class="prod" x="24" y="686" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="704">VOUS</text>
   <text class="titre" x="380" y="713">Vous relisez et fusionnez : la prod est validée</text>
-  <text class="sous" x="380" y="736">Argo CD déploie ; la fumée prod se relance dans le run publier</text>
+  <text class="sous" x="380" y="736">Fumée prod relancée dans publier, puis « En prod » et badge Latest sur cette version</text>
 
   <text class="note" x="380" y="780">Retour arrière : git revert de la PR, ou promouvoir une version publiée</text>
 </svg>
