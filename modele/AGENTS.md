@@ -34,15 +34,18 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
 - Livrer : PR qui change l'image (`newTag` et `digest`) dans `dev/kustomization.yaml`, puis, une fois validée, PR
   qui recopie **la même** image dans `prod/`. Jamais d'image reconstruite pour la prod.
 - Livraison automatique (dossier `app/` du modèle) : **tests** joue les tests de l'app sur chaque PR qui touche
-  `app/` ; après la fusion, **livrer** enchaîne tests, build, PR « dev: … » fusionnée dès que ses checks sont verts, fumée de
-  dev, puis PR « prod: … » avec la même image, seulement si la fumée a vérifié dev (sans `smoke: true`, pas de PR
-  prod : **promouvoir** après vérification). Les PR de livraison viennent de la GitHub App de l'équipe
-  (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni par un jeton
-  personnel ;
-  **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; **promouvoir**, à la
-  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: »
-  de **livrer**, **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
-  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (hors PR « dev: » de **livrer**), attend
+  `app/` ; après la fusion, **livrer** enchaîne tests, build, PR « dev: … » fusionnée dès que ses checks sont verts,
+  fumée de dev, puis tient à jour le brouillon de release (numéro = dernière version + 1 sur la correction,
+  modifiable), seulement si la fumée a vérifié dev (sans `smoke: true`, aucune version : **promouvoir** après
+  vérification). La prod part d'une **release publiée** par un membre : **publier** vérifie que son image est celle de
+  dev, vérifiée, puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison viennent de la GitHub
+  App de l'équipe (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni
+  par un jeton personnel ;
+  **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; ne publiez pas de
+  release à la place de l'équipe ; **promouvoir**, à la main, ouvre la PR « prod: » de dev ou d'une version publiée
+  (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
+  **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
+  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (hors PR « dev: » de **livrer** et PR prod de **publier**), attend
   `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
@@ -156,9 +159,9 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
   il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
-  workflows `tests.yml`, `livrer.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
+  workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
-- Fusionner une PR « prod: » sans validation de l'équipe, ou faire fusionner la prod par un workflow.
+- Fusionner une PR « prod: » ou publier une release sans validation de l'équipe, ou faire fusionner la prod par un workflow.
 - Proposer un retour arrière autrement que par `git revert` sur `main`.
 - Retirer ou renommer un PVC sans l'accord explicite de l'équipe : ses données seraient perdues.
 

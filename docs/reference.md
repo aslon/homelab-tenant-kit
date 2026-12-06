@@ -80,11 +80,12 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | livrer : `Not Found` à l'étape « Jeton de la GitHub App » | App non installée sur le dépôt | **Install App** → ce dépôt (README du modèle, étape 5) |
 | livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » : App absente, ou PR ouverte par `GITHUB_TOKEN` | Créer ou installer l'App ; fermer puis rouvrir la PR |
 | livrer : « Fusion impossible » | Approbation obligatoire dans le ruleset de `main`, ou conflit | Retirer l'approbation obligatoire ([usage](usage.md#livrer-une-version)) ; sinon résoudre le conflit |
-| livrer : « Prod non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Vérifier dev, puis **Actions → promouvoir** ; ou demander `smoke: true` à l'admin |
+| livrer : « Prod non proposée » (aucune version proposée) | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Vérifier dev, puis **Actions → promouvoir** ; ou demander `smoke: true` à l'admin |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
 | « Image privée sans jeton » (avertissement), puis `ImagePullBackOff` | Image privée sur ghcr.io, sans `imagePullSecrets` | Image publique, ou jeton scellé ([image publique ou privée](usage.md#image-publique-ou-privée)) |
 | « Mettez version-kit au même SHA que uses: » | PR Dependabot du kit : `version-kit` pas mis à jour | Recopier le SHA de `uses:` dans `version-kit` |
-| livrer : « Prod sans cette version » | « fumée prod » relancée (Re-run) avant la fusion de la PR prod du run, ou prod changée depuis | Fusionner la PR prod du run : la fumée se relance seule |
+| publier : « Prod sans cette version » | « fumée prod » relancée (Re-run) avant la fusion de la PR prod du run, ou prod changée depuis | Fusionner la PR prod du run : la fumée se relance seule |
+| publier : « Version vX.Y.Z refusée » (release redevenue brouillon) | Le commit de la release n'a pas d'image, n'est pas ce qui tourne en dev, ou sa fumée de dev n'a pas réussi | Publier le brouillon tenu par **livrer** (sa cible est le commit vérifié en dev), après une livraison verte |
 | « PR remplacées non fermées » (avertissement) | API GitHub indisponible pendant la livraison | Fermer à la main les anciennes PR de livraison |
 | `kubectl` : `Forbidden` | Action hors de vos droits (lecture et `exec` seulement), ou mauvaise identité | Voir l'[usage](usage.md#kubectl-sur-dev) ; `kubectl oidc-login clean` |
 

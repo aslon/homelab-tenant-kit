@@ -54,8 +54,9 @@ Une nouvelle version suit donc trois étapes :
 2. une PR change l'image dans `dev/`, et sa fusion la met en dev ;
 3. une fois la version validée, une PR recopie **la même** image dans `prod/`, et sa fusion la met en prod.
 
-Avec le modèle de dépôt, les étapes 1 et 2 sont automatiques (workflow **livrer**), et la PR de l'étape 3 vous est
-proposée : vous validez la prod en la fusionnant.
+Avec le modèle de dépôt, les étapes 1 et 2 sont automatiques (workflow **livrer**). Pour l'étape 3, vous publiez une
+version (onglet Releases, numéro proposé) ; la PR prod vous est alors proposée, et vous validez la prod en la
+fusionnant.
 
 Une branche sert seulement à préparer un changement relu par PR : elle n'est jamais déployée. Il n'y a ni branche
 `dev` ni branche `prod`.

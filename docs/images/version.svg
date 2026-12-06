@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 640" width="760" height="640" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" width="760" height="800" role="img" aria-labelledby="t d">
   <title id="t">Le chemin d'une version</title>
-  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : tests, puis build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, déploiement en dev et fumée (/health répond « ok sha-… »), puis PR « prod: » proposée avec la même image, seulement si la fumée a vérifié dev. Vous : relire et fusionner la PR « prod: », c'est valider la prod ; Argo CD déploie et la fumée prod se relance dans le même run livrer. Retour arrière : git revert de la PR.</desc>
+  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : tests et build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, fumée de dev, puis brouillon de version (numéro + 1 sur la correction). Vous : publier la version quand dev vous convient, numéro modifiable. Automatique, workflow publier : vérification que l'image est celle de dev, puis PR « prod: … (v1.4.1) » avec la même image. Vous : relire et fusionner la PR prod, c'est valider la prod ; Argo CD déploie et la fumée prod se relance dans le run publier. Retour arrière : git revert de la PR, ou promouvoir une ancienne version.</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -25,7 +25,7 @@
       .fleche { stroke: #6e7681; }
     }
   </style>
-  <rect class="cadre" x="1" y="1" width="758" height="638" rx="14"/>
+  <rect class="cadre" x="1" y="1" width="758" height="798" rx="14"/>
 
   <rect class="vous" x="24" y="22" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="40">VOUS</text>
@@ -33,8 +33,8 @@
   <text class="sous" x="380" y="72">Le workflow tests vérifie app/ avant la fusion</text>
   <path class="fleche" d="M380 96 v22 M375 113 l5 5 l5 -5"/>
 
-  <rect class="bande" x="14" y="124" width="732" height="372" rx="12"/>
-  <text class="etiq" x="30" y="143">AUTOMATIQUE · WORKFLOW LIVRER</text>
+  <rect class="bande" x="14" y="124" width="732" height="282" rx="12"/>
+  <text class="etiq" x="30" y="143">AUTOMATIQUE · WORKFLOW LIVRER · À CHAQUE FUSION</text>
 
   <rect class="carte" x="24" y="152" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="170">TESTS · BUILD</text>
@@ -50,20 +50,28 @@
 
   <rect class="dev" x="24" y="332" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="350">FUMÉE DEV</text>
-  <text class="titre" x="380" y="359">/health répond « ok sha-… »</text>
-  <text class="sous" x="380" y="382">Sinon arrêt au rouge ; sans smoke: true, dev non vérifié : arrêt aussi</text>
-  <path class="fleche" d="M380 402 v14 M375 411 l5 5 l5 -5"/>
+  <text class="titre" x="380" y="359">/health répond « ok sha-… », version proposée</text>
+  <text class="sous" x="380" y="382">Brouillon de release v1.4.1 (dernière version + 1) ; sans smoke: true, rien</text>
+  <path class="fleche" d="M380 416 v22 M375 433 l5 5 l5 -5"/>
 
-  <rect class="carte" x="24" y="422" width="712" height="64" rx="10"/>
-  <text class="etiq" x="40" y="440">PROD</text>
-  <text class="titre" x="380" y="449">PR « prod: » proposée, jamais fusionnée seule</text>
-  <text class="sous" x="380" y="472">La même image (même tag, même digest) recopiée dans prod/</text>
-  <path class="fleche" d="M380 506 v22 M375 523 l5 5 l5 -5"/>
+  <rect class="vous" x="24" y="444" width="712" height="64" rx="10"/>
+  <text class="etiq" x="40" y="462">VOUS</text>
+  <text class="titre" x="380" y="471">Quand dev vous convient, vous publiez la version</text>
+  <text class="sous" x="380" y="494">Releases → le brouillon → numéro à changer si besoin → Publish</text>
+  <path class="fleche" d="M380 518 v22 M375 535 l5 5 l5 -5"/>
 
-  <rect class="prod" x="24" y="534" width="712" height="64" rx="10"/>
-  <text class="etiq" x="40" y="552">VOUS</text>
-  <text class="titre" x="380" y="561">Vous relisez et fusionnez : la prod est validée</text>
-  <text class="sous" x="380" y="584">Argo CD déploie ; la fumée prod se relance dans le même run livrer</text>
+  <rect class="bande" x="14" y="546" width="732" height="102" rx="12"/>
+  <text class="etiq" x="30" y="565">AUTOMATIQUE · WORKFLOW PUBLIER</text>
+  <rect class="carte" x="24" y="574" width="712" height="64" rx="10"/>
+  <text class="etiq" x="40" y="592">PROD</text>
+  <text class="titre" x="380" y="601">Vérification, puis PR « prod: … (v1.4.1) »</text>
+  <text class="sous" x="380" y="624">La même image qu'en dev (même digest), jamais fusionnée seule</text>
+  <path class="fleche" d="M380 658 v22 M375 675 l5 5 l5 -5"/>
 
-  <text class="note" x="380" y="624">Retour arrière : git revert de la pull request, puis fusion</text>
+  <rect class="prod" x="24" y="686" width="712" height="64" rx="10"/>
+  <text class="etiq" x="40" y="704">VOUS</text>
+  <text class="titre" x="380" y="713">Vous relisez et fusionnez : la prod est validée</text>
+  <text class="sous" x="380" y="736">Argo CD déploie ; la fumée prod se relance dans le run publier</text>
+
+  <text class="note" x="380" y="780">Retour arrière : git revert de la PR, ou promouvoir une version publiée</text>
 </svg>
