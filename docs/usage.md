@@ -467,7 +467,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   étiquetées `livraison` par les workflows), son numéro est la dernière version + 1 sur la
   correction (`v1.0.0` au départ). Un numéro changé à la main dans le brouillon est gardé aux livraisons suivantes.
   Tout ce qui part en dev n'a pas à partir en prod : publiez quand dev vous convient (**Releases** → le brouillon →
-  **Publish release**, ou `gh release edit <version> --draft=false`).
+  **Publish release** ; lien direct en tête du résumé du run **livrer**, « Mettre en prod » ; ou
+  `gh release edit <version> --draft=false`). Le badge **Latest** des Releases (colonne de droite du dépôt) désigne la
+  version en prod : **publier** le laisse sur celle qui y tourne jusqu'à la fumée prod de la nouvelle.
 - **publier** (`.github/workflows/publier.yml`), à la publication d'une release, sur un graphe : **vérification**
   (l'image `sha-<12>` du commit de la release existe, c'est celle de dev, même digest, et le run **livrer** de ce
   commit a réussi sa fumée de dev ; sinon la release redevient brouillon et son tag est supprimé, avec l'erreur
