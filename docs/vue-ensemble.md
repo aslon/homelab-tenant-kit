@@ -18,7 +18,7 @@ Deux limites à accepter avant de commencer :
 
 ## 2. Comment fonctionne un déploiement
 
-<p align="center"><img src="images/deploiement.svg" alt="Votre dépôt de code (la CI construit une image), puis votre dépôt de déploiement (vous choisissez la version), puis Argo CD (applique les changements), vers dev pour tester et prod pour vos utilisateurs ; la même image passe de dev à prod par pull request" width="760"></p>
+<p align="center"><img src="images/deploiement.svg" alt="Votre dépôt de code (la CI construit une image), puis votre dépôt de déploiement (des pull requests choisissent l'image : dev automatique, prod validée par vous), puis Argo CD (applique les changements), vers dev et prod ; la même image passe de dev à prod par une pull request que vous fusionnez" width="760"></p>
 
 **Fusionner sur `main`, c'est déployer** : il n'y a pas d'autre geste. La plateforme n'a pas accès à votre dépôt de
 code ; elle récupère uniquement les images publiées sur votre registre et les fichiers de votre dépôt de déploiement.

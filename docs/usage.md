@@ -517,7 +517,7 @@ le dépôt de déploiement.
 
 ## Livrer une version
 
-<p align="center"><img src="images/version.svg" alt="PR fusionnée dans le dépôt de code, la CI pousse l'image 1.4.0 ; pull request en dev ; fusion, la version part en dev ; pull request qui recopie la même image dans prod ; fusion, la version part en prod. Retour arrière : git revert." width="760"></p>
+<p align="center"><img src="images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : build de l'image, PR dev fusionnée sur checks verts, fumée de dev, PR prod proposée avec la même image. Vous : relire et fusionner la PR prod, puis fumee vérifie la prod. Retour arrière : git revert." width="760"></p>
 
 1. **Code** : branche, PR, fusion. Votre CI construit l'image et la pousse sur votre registre.
 2. **Dev** : une PR change `newTag` **et** `digest` dans `deploy/hello/dev/kustomization.yaml`. Fusionnée, elle part
