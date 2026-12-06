@@ -54,6 +54,9 @@ Une nouvelle version suit donc trois étapes :
 2. une PR change l'image dans `dev/`, et sa fusion la met en dev ;
 3. une fois la version validée, une PR recopie **la même** image dans `prod/`, et sa fusion la met en prod.
 
+Avec le modèle de dépôt, les étapes 1 et 2 sont automatiques (workflow **livrer**), et la PR de l'étape 3 vous est
+proposée : vous validez la prod en la fusionnant.
+
 Une branche sert seulement à préparer un changement relu par PR : elle n'est jamais déployée. Il n'y a ni branche
 `dev` ni branche `prod`.
 
@@ -72,7 +75,7 @@ Votre code arrive en production sans relecture de l'admin. Ce sont les règles d
 | La plateforme garantit | Vous êtes responsable de |
 |---|---|
 | L'isolation entre équipes | La relecture de ce que vous fusionnez : une fusion part en production |
-| Le refus de ce qui sort des règles | La protection de votre branche `main` (revue obligatoire) |
+| Le refus de ce qui sort des règles | La protection de votre branche `main` (PR et check obligatoires) |
 | L'accès réservé aux membres déclarés | L'authentification de votre app en prod, ouverte à Internet |
 | Le chiffrement des secrets | **La sauvegarde de vos données** |
 

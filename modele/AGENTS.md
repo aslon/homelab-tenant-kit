@@ -14,7 +14,7 @@ uniquement par ce dépôt.
 
 | Brique | Rôle pour l'équipe |
 |---|---|
-| **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; l'équipe y voit ses seules Applications : état, journaux, relance ; « Sync » en dev seulement. C'est là, et nulle part ailleurs, qu'on voit une livraison refusée ou en échec. |
+| **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; l'équipe y voit ses seules Applications : état, journaux, relance ; « Sync » en dev seulement. C'est là qu'on voit pourquoi une livraison est refusée ou en échec (les runs de **livrer** et **fumee** le signalent dans Actions). |
 | **Authentik** (un par cluster) | Identité : connexion par le compte GitHub déclaré à l'admin, plus une double authentification propre à Authentik. |
 | **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres de l'équipe seulement) ; l'app de prod est publique, sauf demande. |
 | **Traefik** | Routeur HTTP : l'Ingress de l'app relie son nom d'hôte au Service. Il est réglé par la plateforme, d'où l'interdiction des annotations Traefik. |
@@ -33,11 +33,15 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
 - Une fusion sur `main` déploie, en 3 minutes environ. Une branche ne sert qu'à préparer une PR.
 - Livrer : PR qui change l'image (`newTag` et `digest`) dans `dev/kustomization.yaml`, puis, une fois validée, PR
   qui recopie **la même** image dans `prod/`. Jamais d'image reconstruite pour la prod.
-- Livraison automatique (dossier `app/` du modèle) : un push sur `main` qui touche `app/` lance **livrer** (build,
-  PR « dev: … » fusionnée dès que ses checks sont verts, fumée de dev, puis PR « prod: … » avec la même image) ;
+- Livraison automatique (dossier `app/` du modèle) : **tests** joue les tests de l'app sur chaque PR qui touche
+  `app/` ; après la fusion, **livrer** enchaîne build, PR « dev: … » fusionnée dès que ses checks sont verts, fumée de
+  dev, puis PR « prod: … » avec la même image, seulement si la fumée a vérifié dev (sans `smoke: true`, pas de PR
+  prod : **promouvoir** après vérification). Les PR de livraison viennent de la GitHub App de l'équipe
+  (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni par un jeton
+  personnel ;
   **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; **promouvoir**, à la
-  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. Chaque fumée réussie enregistre
-  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/`, attend
+  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. Chaque fumée enregistre
+  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (hors PR « dev: » de **livrer**), attend
   `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
@@ -151,7 +155,7 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
   il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
-  workflows `livrer.yml` et `promouvoir.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
+  workflows `tests.yml`, `livrer.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
 - Fusionner une PR « prod: » sans validation de l'équipe, ou faire fusionner la prod par un workflow.
 - Proposer un retour arrière autrement que par `git revert` sur `main`.

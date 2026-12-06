@@ -77,6 +77,14 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la fusion de votre équipe | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
 | 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
+| livrer : `Not Found` à l'étape « Jeton de la GitHub App » | App non installée sur le dépôt | **Install App** → ce dépôt (README du modèle, étape 5) |
+| livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » : App absente, ou PR ouverte par `GITHUB_TOKEN` | Créer ou installer l'App ; fermer puis rouvrir la PR |
+| livrer : « Fusion impossible » | Approbation obligatoire dans le ruleset de `main`, ou conflit | Retirer l'approbation obligatoire ([usage](usage.md#livrer-une-version)) ; sinon résoudre le conflit |
+| livrer : « Prod non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Vérifier dev, puis **Actions → promouvoir** ; ou demander `smoke: true` à l'admin |
+| « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
+| « Image privée sans jeton » (avertissement), puis `ImagePullBackOff` | Image privée sur ghcr.io, sans `imagePullSecrets` | Image publique, ou jeton scellé ([image publique ou privée](usage.md#image-publique-ou-privée)) |
+| « Mettez version-kit au même SHA que uses: » | PR Dependabot du kit : `version-kit` pas mis à jour | Recopier le SHA de `uses:` dans `version-kit` |
+| « PR remplacées non fermées » (avertissement) | API GitHub indisponible pendant la livraison | Fermer à la main les anciennes PR de livraison |
 | `kubectl` : `Forbidden` | Action hors de vos droits (lecture et `exec` seulement), ou mauvaise identité | Voir l'[usage](usage.md#kubectl-sur-dev) ; `kubectl oidc-login clean` |
 
 ## Ce que le homelab ne garantit pas
@@ -89,14 +97,15 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
   (maintenance, panne, mise à jour), sans préavis garanti.
 - **Journaux** : seuls ceux des pods en cours d'exécution se lisent, dans Argo CD ou par `kubectl` en dev ; rien
   n'est conservé.
-- **Notifications** : aucune. Une livraison refusée ou en échec se voit dans Argo CD, nulle part ailleurs.
+- **Notifications** : aucune de la plateforme. Avec le modèle, un run rouge de **livrer** ou **fumee** (courriel
+  d'échec de GitHub, onglet Actions, Deployments) signale l'échec ; Argo CD en montre la cause.
 - **Délai** : Argo CD relit votre dépôt de déploiement toutes les 3 minutes environ (pas de webhook).
 - **Retour arrière** : par `git revert` sur `main`. Le retour arrière de l'interface d'Argo CD est refusé, la
   synchronisation étant automatique : `main` reste la seule vérité. Un revert remet les manifests et l'image, pas
   les données : une migration de schéma déjà jouée, un volume déjà modifié restent en l'état ; prévoyez des
   migrations compatibles avec la version précédente.
-- **Votre code** : personne ne le relit avant la production. Protégez `main` (revue obligatoire, pas de
-  force-push) et retirez les droits d'un membre qui part.
+- **Votre code** : personne ne le relit avant la production. Protégez `main` (PR et check obligatoires, pas de
+  force-push), relisez la PR « prod: » avant de la fusionner, et retirez les droits d'un membre qui part.
 - **App publique** : en prod, votre hôte est ouvert à tout Internet, sauf si vous avez demandé Access. Votre app
   porte sa propre authentification.
 - **gVisor** : certaines apps n'y fonctionnent pas, et les écritures disque sont plus lentes.

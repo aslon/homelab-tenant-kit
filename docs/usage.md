@@ -34,8 +34,8 @@ dans un dépôt ce qui doit tourner, et Argo CD l'applique.
 
 Le homelab ne lit **que le dépôt de déploiement**, et seulement sa branche `main`. Il ne voit jamais votre code.
 Séparer les deux est la pratique recommandée par Argo CD : un commit de code ne change rien en production tant
-qu'une PR du dépôt de déploiement ne l'y fait pas entrer (si votre CI fusionne elle-même ces PR, cette garantie
-disparaît). L'historique de `main` est celui de l'**état voulu** ; ce qui a réellement tourné (livraison refusée,
+qu'une PR du dépôt de déploiement ne l'y fait pas entrer (si votre CI fusionne elle-même les PR de **prod**, cette
+garantie disparaît ; **livrer** ne fusionne que celles de dev). L'historique de `main` est celui de l'**état voulu** ; ce qui a réellement tourné (livraison refusée,
 pod en échec) se lit dans Argo CD.
 
 ### Branches : pour travailler, pas pour déployer
@@ -241,7 +241,8 @@ spec:
 
 ## Déployer votre propre application
 
-Le modèle déploie une page nginx. Pour mettre à sa place votre API FastAPI, votre app Node ou votre site Next.js,
+Le modèle déploie une page nginx (remplacée en dev par l'app Python dès la première livraison de **livrer**, le
+volume de la page restant monté tant que vous ne retirez pas sa ConfigMap). Pour mettre à sa place votre API FastAPI, votre app Node ou votre site Next.js,
 vous changez quatre choses, toutes dans `deploy/hello/`. Faites-le dans une branche : la CI de la PR vous dira ce
 qui serait refusé avant la fusion.
 
@@ -449,26 +450,36 @@ garder.
 Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étape 5) :
 
 - **livrer** (`.github/workflows/livrer.yml`), à chaque push sur `main` qui touche `app/`, un pipeline en quatre
-  étapes : **build** (tests, image `linux/amd64` poussée sur `ghcr.io/<compte>/<app>:sha-<commit>`) ; **dev** (PR qui
+  étapes : **build** (tests, image `linux/amd64` poussée sur `ghcr.io/<compte en minuscules>/<app>:sha-<12 premiers
+  caractères du commit>`) ; **dev** (PR qui
   écrit ce tag et son digest dans `deploy/<app>/dev/kustomization.yaml`, fusionnée par le workflow dès que ses
   checks sont verts : déploiement continu en dev) ; **fumée dev** (`/health` répond `ok <tag>`) ; **prod** (PR qui
   recopie la même image dans `prod/`, jamais fusionnée par le workflow). **Valider la prod, c'est relire et
   fusionner cette PR** : l'approbation reste dans Git. Une étape rouge arrête le pipeline : rien n'est proposé pour
-  la prod. Sur un dépôt qui le permet, une règle de protection de `main` avec revue obligatoire (et un `CODEOWNERS`
-  sur `deploy/*/prod/`) impose une seconde personne.
+  la prod. **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : pas de PR prod non
+  plus, avertissement « Prod non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR
+  « dev: » est déjà fusionnée, dev garde cette version ; corrigez par une nouvelle livraison ou un `git revert`.
+- **tests** (`.github/workflows/tests.yml`), sur chaque PR qui touche `app/` : les tests de l'app avant la fusion
+  (check `tests / app`). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient
+  bloquées en attente.
+- **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
+  poussée est reprise (même digest), jamais reconstruite ; image déjà en place : notice « Rien à livrer », aucune
+  PR. Les livraisons passent une à la fois, dans l'ordre des fusions. Chaque PR de livraison vient de la branche
+  `livraison/<app>-<env>-<tag>-<8 caractères du digest>` et ne change que `deploy/<app>/<env>/kustomization.yaml`.
 - **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow) : la même PR
   « prod: » pour ce qui est en dev, hors pipeline. Fusionner cette PR déploie en prod.
 - Les deux ouvrent leurs PR avec une **GitHub App** de l'équipe (variable `HOMELAB_APP_CLIENT_ID`, secret
   `HOMELAB_APP_PRIVATE_KEY`) : GitHub ne lance aucune CI sur une PR ouverte par le jeton par défaut des workflows, et
-  le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App, la PR
-  « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI, fusionnez-la,
-  puis **promouvoir**.
+  le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App (et
+  avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions → General**), la
+  PR « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI,
+  fusionnez-la, puis **promouvoir**, dont la PR se ferme et se rouvre de même.
 - Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
   ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
 - **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
   `uv.lock`, `package-lock.json`) et ajoutez leur écosystème (`pip`, `npm`…) au `.github/dependabot.yml`, comme
-  l'image de base (`docker`, déjà là). Une PR Dependabot fusionnée touche `app/` : **livrer** relance tout le
-  pipeline, jusqu'à la PR « prod: … ».
+  l'image de base (`docker`, déjà là). Une PR Dependabot de ces écosystèmes touche `app/` : sa fusion relance tout
+  **livrer**, jusqu'à la PR « prod: … » (celles de `github-actions` ne touchent pas `app/` et ne livrent rien).
 - **Image privée sur un compte GitHub Free** : 500 Mo de stockage et 1 Go de transfert par mois hors Actions
   (téléchargements du cluster compris) ; au-delà, GitHub facture ou refuse. Chaque build ajoute une version (environ
   50 Mo pour l'exemple) : supprimez les anciennes (page du paquet → **Package settings** → versions), en gardant
@@ -476,15 +487,18 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **fumee** (`.github/workflows/fumee.yml`), après chaque fusion qui touche `deploy/<app>/dev`, `prod` ou
   `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
   `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Il couvre
-  aussi la prod et les changements faits à la main ; **livrer** fait le même test en dev, dans son pipeline.
-- **Suivre les environnements** : chaque fumée réussie enregistre un déploiement de l'environnement GitHub `dev` ou
-  `prod` (page d'accueil du dépôt → **Deployments** : version active, historique, lien de l'app). Le graphe d'un run
-  (Actions → livrer) montre build, dev, fumée dev et PR prod. N'ajoutez pas d'approbation obligatoire à ces
-  environnements : la validation de la prod est la fusion de sa PR, et une règle bloquerait la fumée. Lancement à la main : Actions → fumee → Run workflow ; à
-  couper : variable de dépôt `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
+  aussi la prod et les changements faits à la main ; les PR « dev: » de **livrer** n'y repassent pas (**livrer** les
+  a vérifiées). Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt
+  `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
+- **Suivre les environnements** : chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`,
+  réussi ou en échec (un test sauté compte comme réussi) : page d'accueil du dépôt → **Deployments** (version
+  active, historique, lien de l'app). Le graphe d'un run (Actions → livrer) montre build, dev, fumée dev et PR prod.
+  N'ajoutez pas d'approbation obligatoire à ces environnements : la validation de la prod est la fusion de sa PR,
+  et une règle bloquerait la fumée.
 - **En dev, `/health` est derrière Access** comme le reste : demandez à l'admin `smoke: true` pour votre app, qui
   ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
-  derrière Access). Sans cela, le test de dev est sauté, sans échec ; en prod, il tourne d'office (app publique),
+  derrière Access). Sans cela, le test de dev est sauté, sans échec, et **livrer** ne propose pas la prod ; en
+  prod, il tourne d'office (app publique),
   sauf pour une app protégée par Access (`access: true`), sautée de même. Ce chemin est public et non journalisé par
   Access : il ne renvoie qu'un statut et la version, jamais une donnée ; les en-têtes `Cf-Access-*` y sont
   forgeables, ne vous y fiez pas.
@@ -495,8 +509,11 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 Mettre le code dans le dépôt de déploiement est une **simplification pour la prise en main**. La cible, ce sont
 [deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `livrer.yml` vont dans le dépôt de code ;
 la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
-(`repositories: <équipe>-deploy` dans `actions/create-github-app-token`) ; le workflow clone ce dépôt, y écrit
-l'image par `.github/scripts/image.sh` et y ouvre la PR. `promouvoir.yml` reste dans le dépôt de déploiement.
+(`repositories: <équipe>-deploy` dans `actions/create-github-app-token`). `livrer.yml` est alors à adapter : checkout
+du dépôt de déploiement (avec le jeton de l'App), `GH_REPO=<propriétaire>/<équipe>-deploy` pour `gh`, jeton de l'App
+aussi pour lire les checks (`GH_TOKEN_LECTURE` : le `GITHUB_TOKEN` du dépôt de code ne voit pas ceux de l'autre
+dépôt), et la fumée de dev lit `deploy/` dans ce checkout. `promouvoir.yml`, `fumee.yml` et les scripts restent dans
+le dépôt de déploiement.
 
 ## Livrer une version
 
@@ -511,8 +528,8 @@ l'image par `.github/scripts/image.sh` et y ouvre la PR. `promouvoir.yml` reste 
    l'image, pas les données).
 
 L'image s'écrit toujours avec son **digest** : sans lui, le cluster la refuse. Un tag se déplace, le digest désigne
-un octet précis, celui que vous avez testé. Votre CI de build connaît ce digest à la poussée : elle peut ouvrir
-elle-même la PR de dev (aucun workflow n'est fourni pour cela ; cette PR se relit et ne fusionne jamais seule).
+un octet précis, celui que vous avez testé. Avec le modèle, les étapes 1 et 2 sont automatiques et l'étape 3 vous
+est proposée : voir [Construire et livrer avec GitHub Actions](#construire-et-livrer-avec-github-actions).
 
 ```yaml
 images:
@@ -525,9 +542,9 @@ images:
 Protégez `main` du dépôt de déploiement : c'est votre seul contrôle avant la production, et le homelab ne le
 vérifie pas. **Settings → Rules → Rulesets**, une règle sur `main` :
 
-- PR obligatoire, avec **une approbation si au moins deux membres ont l'écriture** sur le dépôt. Seul, mettez
-  0 : GitHub ne compte que l'approbation d'un compte qui a l'écriture, et l'auteur ne peut pas approuver sa propre PR ;
-  une approbation exigée bloquerait toute fusion ;
+- PR obligatoire, **sans approbation obligatoire** : elle bloquerait la fusion automatique des PR « dev: » par
+  **livrer** (« Fusion impossible »). La relecture de la prod, c'est la fusion de sa PR par un membre ; à plusieurs,
+  convenez que l'auteur d'un changement ne fusionne pas lui-même la PR « prod: » qui le livre ;
 - « Require status checks to pass » avec `homelab / verifier`, le nom exact affiché sous une PR (il n'apparaît dans
   la liste qu'après avoir tourné une fois) ;
 - ni suppression ni force-push.

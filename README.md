@@ -13,8 +13,8 @@ verdict à l'admin.
   sécurité, vos données, les prérequis et le parcours d'arrivée.
 - **Tutoriel** : le [modèle de dépôt](https://github.com/aslon/homelab-tenant-template) (« Use this template »,
   `init.sh`, première PR) ; la CI y est déjà branchée.
-- **[Usage courant](docs/usage.md)** : fonctionnement, livrer une version, passer en prod, accès, `kubectl` sur dev,
-  secrets.
+- **[Usage courant](docs/usage.md)** : fonctionnement, livrer une version, livraison automatique (livrer, promouvoir,
+  fumee, Deployments), passer en prod, accès, `kubectl` sur dev, secrets.
 - **[Référence](docs/reference.md)** : règles et messages de refus, quotas, réseau, dépannage, limites.
 
 ## Brancher la CI
