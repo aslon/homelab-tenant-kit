@@ -450,17 +450,20 @@ garder.
 Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étape 5) :
 
 - **livrer** (`.github/workflows/livrer.yml`), à chaque push sur `main` qui touche `app/`, un pipeline en quatre
-  étapes : **build** (tests, image `linux/amd64` poussée sur `ghcr.io/<compte en minuscules>/<app>:sha-<12 premiers
+  étapes : **tests** (de l'app, sur le code fusionné ; bilan réussis, sautés, en échec sous le graphe) ; **build** (image `linux/amd64` poussée sur `ghcr.io/<compte en minuscules>/<app>:sha-<12 premiers
   caractères du commit>`) ; **dev** (PR qui
   écrit ce tag et son digest dans `deploy/<app>/dev/kustomization.yaml`, fusionnée par le workflow dès que ses
   checks sont verts : déploiement continu en dev) ; **fumée dev** (`/health` répond `ok <tag>`) ; **prod** (PR qui
-  recopie la même image dans `prod/`, jamais fusionnée par le workflow). **Valider la prod, c'est relire et
-  fusionner cette PR** : l'approbation reste dans Git. Une étape rouge arrête le pipeline : rien n'est proposé pour
+  recopie la même image dans `prod/`, jamais fusionnée par le workflow) ; **fumée prod** (sautée au premier passage ;
+  à la fusion de la PR prod, **fumee** la relance dans ce même run, qui montre alors toute la livraison sur un
+  graphe ; relance possible 30 jours, au-delà **fumee** fait le test dans son propre run). **Valider la prod, c'est
+  relire et fusionner cette PR** : l'approbation reste dans Git. Une étape rouge arrête le pipeline : rien n'est proposé pour
   la prod. **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : pas de PR prod non
   plus, avertissement « Prod non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR
   « dev: » est déjà fusionnée, dev garde cette version ; corrigez par une nouvelle livraison ou un `git revert`.
 - **tests** (`.github/workflows/tests.yml`), sur chaque PR qui touche `app/` : les tests de l'app avant la fusion
-  (check `tests / app`). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient
+  (check `tests / app`, bilan dans le résumé du run, par `.github/scripts/tests.sh` : à adapter pour un autre
+  langage). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient
   bloquées en attente.
 - **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
   poussée est reprise (même digest), jamais reconstruite ; image déjà en place : notice « Rien à livrer », aucune
@@ -488,11 +491,12 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
   `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Il couvre
   aussi la prod et les changements faits à la main ; les PR « dev: » de **livrer** n'y repassent pas (**livrer** les
-  a vérifiées). Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt
+  a vérifiées), et pour une PR « prod: » ouverte par **livrer**, il relance la fumée prod de ce run au lieu de la
+  faire lui-même. Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt
   `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
 - **Suivre les environnements** : chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`,
   réussi ou en échec (un test sauté compte comme réussi) : page d'accueil du dépôt → **Deployments** (version
-  active, historique, lien de l'app). Le graphe d'un run (Actions → livrer) montre build, dev, fumée dev et PR prod.
+  active, historique, lien de l'app). Le graphe d'un run (Actions → livrer) montre build, dev, fumée dev, PR prod et fumée prod.
   N'ajoutez pas d'approbation obligatoire à ces environnements : la validation de la prod est la fusion de sa PR,
   et une règle bloquerait la fumée.
 - **En dev, `/health` est derrière Access** comme le reste : demandez à l'admin `smoke: true` pour votre app, qui
@@ -517,7 +521,7 @@ le dépôt de déploiement.
 
 ## Livrer une version
 
-<p align="center"><img src="images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : build de l'image, PR dev fusionnée sur checks verts, fumée de dev, PR prod proposée avec la même image. Vous : relire et fusionner la PR prod, puis fumee vérifie la prod. Retour arrière : git revert." width="760"></p>
+<p align="center"><img src="images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : build de l'image, PR dev fusionnée sur checks verts, fumée de dev, PR prod proposée avec la même image. Vous : relire et fusionner la PR prod, puis la fumée prod se relance dans le même run. Retour arrière : git revert." width="760"></p>
 
 1. **Code** : branche, PR, fusion. Votre CI construit l'image et la pousse sur votre registre.
 2. **Dev** : une PR change `newTag` **et** `digest` dans `deploy/hello/dev/kustomization.yaml`. Fusionnée, elle part

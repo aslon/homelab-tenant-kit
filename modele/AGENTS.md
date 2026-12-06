@@ -34,13 +34,14 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
 - Livrer : PR qui change l'image (`newTag` et `digest`) dans `dev/kustomization.yaml`, puis, une fois validée, PR
   qui recopie **la même** image dans `prod/`. Jamais d'image reconstruite pour la prod.
 - Livraison automatique (dossier `app/` du modèle) : **tests** joue les tests de l'app sur chaque PR qui touche
-  `app/` ; après la fusion, **livrer** enchaîne build, PR « dev: … » fusionnée dès que ses checks sont verts, fumée de
+  `app/` ; après la fusion, **livrer** enchaîne tests, build, PR « dev: … » fusionnée dès que ses checks sont verts, fumée de
   dev, puis PR « prod: … » avec la même image, seulement si la fumée a vérifié dev (sans `smoke: true`, pas de PR
   prod : **promouvoir** après vérification). Les PR de livraison viennent de la GitHub App de l'équipe
   (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni par un jeton
   personnel ;
   **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; **promouvoir**, à la
-  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. Chaque fumée enregistre
+  main, ouvre la même PR « prod: » ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: »
+  de **livrer**, **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
   un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (hors PR « dev: » de **livrer**), attend
   `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.

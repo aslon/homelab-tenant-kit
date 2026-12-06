@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 640" width="760" height="640" role="img" aria-labelledby="t d">
   <title id="t">Le chemin d'une version</title>
-  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, déploiement en dev et fumée (/health répond « ok sha-… »), puis PR « prod: » proposée avec la même image, seulement si la fumée a vérifié dev. Vous : relire et fusionner la PR « prod: », c'est valider la prod ; Argo CD déploie et le workflow fumee vérifie la prod. Retour arrière : git revert de la PR.</desc>
+  <desc id="d">Vous : PR de code, tests sur la PR, puis fusion. Automatique, workflow livrer : tests, puis build de l'image sha-…, PR « dev: » fusionnée seule quand ses checks sont verts, déploiement en dev et fumée (/health répond « ok sha-… »), puis PR « prod: » proposée avec la même image, seulement si la fumée a vérifié dev. Vous : relire et fusionner la PR « prod: », c'est valider la prod ; Argo CD déploie et la fumée prod se relance dans le même run livrer. Retour arrière : git revert de la PR.</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -37,7 +37,7 @@
   <text class="etiq" x="30" y="143">AUTOMATIQUE · WORKFLOW LIVRER</text>
 
   <rect class="carte" x="24" y="152" width="712" height="64" rx="10"/>
-  <text class="etiq" x="40" y="170">BUILD</text>
+  <text class="etiq" x="40" y="170">TESTS · BUILD</text>
   <text class="titre" x="380" y="179">Tests, puis image construite et poussée</text>
   <text class="sous" x="380" y="202">ghcr.io/…/hello:sha-… et son digest, jamais reconstruite ensuite</text>
   <path class="fleche" d="M380 222 v14 M375 231 l5 5 l5 -5"/>
@@ -63,7 +63,7 @@
   <rect class="prod" x="24" y="534" width="712" height="64" rx="10"/>
   <text class="etiq" x="40" y="552">VOUS</text>
   <text class="titre" x="380" y="561">Vous relisez et fusionnez : la prod est validée</text>
-  <text class="sous" x="380" y="584">Argo CD déploie en prod ; le workflow fumee la vérifie</text>
+  <text class="sous" x="380" y="584">Argo CD déploie ; la fumée prod se relance dans le même run livrer</text>
 
   <text class="note" x="380" y="624">Retour arrière : git revert de la pull request, puis fusion</text>
 </svg>
