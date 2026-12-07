@@ -1,16 +1,16 @@
 # homelab-tenant-kit
 
-**Vous arrivez avec votre équipe ?** Commencez par la [vue d'ensemble](docs/vue-ensemble.md) (5 minutes), puis le
+**Vous arrivez avec un projet ?** Commencez par la [vue d'ensemble](docs/vue-ensemble.md) (5 minutes), puis le
 [modèle de dépôt](https://github.com/aslon/homelab-tenant-template).
 
-CI des équipes qui déploient sur les clusters du homelab : chaque PR de votre dépôt de déploiement est vérifiée contre
+CI des projets qui déploient sur les clusters du homelab : chaque PR de votre dépôt de déploiement est vérifiée contre
 les **règles réelles** des clusters (admission, Pod Security restricted, quotas, types autorisés), rejouées dans un
 cluster k3d jetable. Rien n'est déployé, aucun secret n'est demandé.
 
 Ce dépôt est **généré** depuis le dépôt homelab (privé) : n'y proposez pas de modification, signalez plutôt un faux
 verdict à l'admin.
 
-## Guide des équipes
+## Guide
 
 - **[Vue d'ensemble](docs/vue-ensemble.md)**, à lire en premier : à quoi sert le homelab, dev et prod, la
   sécurité, vos données, les prérequis et le parcours d'arrivée.
@@ -33,7 +33,7 @@ jobs:
   homelab:
     uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@<sha du dernier tag vX.Y.Z>
     with:
-      team: <votre équipe>
+      team: <votre projet>
       version-kit: <le même sha>
 ```
 
@@ -48,7 +48,7 @@ jobs:
 Pour chaque `deploy/<app>/dev` et `deploy/<app>/prod` :
 
 1. rendu kustomize, sans helm, exec ni plugins (comme Argo CD) ;
-2. schémas (kubeconform), types autorisés, namespace `<équipe>-<app>`, LimitRange par pod et somme face au quota ;
+2. schémas (kubeconform), types autorisés, namespace `<projet>-<app>`, LimitRange par pod et somme face au quota ;
 3. admission à blanc dans le cluster jetable (`--dry-run=server --warnings-as-errors`) : un refus affiche le message
    exact du cluster ;
 4. image sans digest : refusée par la règle copiée (digest obligatoire) ;
@@ -60,10 +60,10 @@ Pour chaque `deploy/<app>/dev` et `deploy/<app>/prod` :
 
 - la compatibilité gVisor de votre image (appels système) ;
 - le déchiffrement de vos SealedSecret ;
-- les écarts accordés à votre équipe (exposition partielle, quota surchargé) : la CI suppose les valeurs par défaut,
+- les écarts accordés à votre projet (exposition partielle, quota surchargé) : la CI suppose les valeurs par défaut,
   une app par dossier exposée en `<app>-dev.alson-lab.fr` et `<app>.alson-lab.fr`.
 
 ## Lancer à la main
 
-`verifier.sh --team <équipe> --depot <dossier> [--installer-regles]` contre un cluster de test (`KUBECONFIG`) ;
+`verifier.sh --team <projet> --depot <dossier> [--installer-regles]` contre un cluster de test (`KUBECONFIG`) ;
 `outils.sh` et `cluster.sh` montent le même cluster k3d que la CI (linux-amd64).

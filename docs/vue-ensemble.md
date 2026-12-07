@@ -35,7 +35,7 @@ et les accès privés sont protégés par une authentification.
 |---|---|---|
 | Rôle | Essayer, valider une version | Servir vos utilisateurs |
 | Adresse | `https://<app>-dev.alson-lab.fr` | `https://<app>.alson-lab.fr` |
-| Qui voit l'app | Votre équipe seulement | Tout Internet (ou votre équipe, sur demande) |
+| Qui voit l'app | Vos membres seulement | Tout Internet (ou vos membres, sur demande) |
 
 Les deux environnements sont identiques et appliquent les mêmes règles. Une version passe de dev à prod **par une
 pull request qui recopie la même image** : on met en production ce qui a été testé, sans reconstruire. Les données
@@ -69,8 +69,8 @@ Une branche sert seulement à préparer un changement relu par PR : elle n'est j
 Votre code arrive en production sans relecture de l'admin. Ce sont les règles de la plateforme qui le permettent :
 
 - **Chaque application est isolée** des autres et soumise à des restrictions de réseau, de permissions et de
-  ressources, afin de limiter les risques pour les autres équipes.
-- **Seuls les membres déclarés de votre équipe** accèdent à vos outils et à votre app de dev, avec leur compte GitHub
+  ressources, afin de limiter les risques pour les autres projets.
+- **Seuls les membres déclarés de votre projet** accèdent à vos outils et à votre app de dev, avec leur compte GitHub
   et une double authentification.
 - **Ce qui sort des règles est refusé** à l'entrée, et une vérification automatique vous le signale dès la pull
   request, avant la fusion.
@@ -78,7 +78,7 @@ Votre code arrive en production sans relecture de l'admin. Ce sont les règles d
 
 | La plateforme garantit | Vous êtes responsable de |
 |---|---|
-| L'isolation entre équipes | La relecture de ce que vous fusionnez : une fusion part en production |
+| L'isolation entre projets | La relecture de ce que vous fusionnez : une fusion part en production |
 | Le refus de ce qui sort des règles | La protection de votre branche `main` (PR et check obligatoires) |
 | L'accès réservé aux membres déclarés | L'authentification de votre app en prod, ouverte à Internet |
 | Le chiffrement des secrets | **La sauvegarde de vos données** |
@@ -95,9 +95,9 @@ vous n'écrivez aucun fichier Kubernetes pour votre premier déploiement.
 **Selon vos besoins, plus tard** : les bases de Kubernetes pour adapter l'exemple à votre app, `kubeseal` pour les
 secrets, `kubectl` pour lire l'état de vos apps en dev. Chaque outil est présenté au moment où il sert.
 
-<p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre équipe. 4. Vous : première pull request, votre app en dev. 5. Vous : la prod, quand vous êtes prêts." width="760"></p>
+<p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre projet. 4. Vous : première pull request, votre app en dev. 5. Vous : la prod, quand vous êtes prêts." width="760"></p>
 
-Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de l'équipe, des comptes GitHub des membres, du nom de votre app et de l'adresse de votre futur dépôt.
+Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de votre projet, des comptes GitHub des membres et de l'adresse de votre futur dépôt (le formulaire est dans le README du modèle).
 
 **Prochaine action** : l'étape 1, puis le [tutoriel du modèle](https://github.com/aslon/homelab-tenant-template#readme).
 
@@ -111,7 +111,7 @@ Les mots du guide, en une phrase chacun.
 | Cluster | Un environnement d'exécution complet. Le homelab en a deux, séparés : dev et prod. |
 | Argo CD | L'outil qui lit votre dépôt de déploiement et applique ce qu'il décrit, dans chaque cluster. Son écran montre l'état de vos apps. |
 | Synced, Healthy | Dans Argo CD : « à jour avec `main` », et « l'app tourne ». |
-| Namespace | L'espace réservé à une app dans un cluster, nommé `<équipe>-<app>`. |
+| Namespace | L'espace réservé à une app dans un cluster, nommé `<projet>-<app>`. |
 | Image | Votre application empaquetée (Docker), prête à tourner. |
 | Registre | Le service qui stocke vos images : `ghcr.io` pour GitHub. |
 | Tag | Une étiquette lisible posée sur une image (`sha-1a2b3c4d5e6f`, `v1.4.1`). Elle peut être déplacée. |
@@ -122,9 +122,9 @@ Les mots du guide, en une phrase chacun.
 | Fumée | La vérification faite après un déploiement : l'adresse `/health` de l'app doit répondre avec la version attendue. |
 | Version (release) | Un numéro (`v1.4.1`) posé sur un état du code qui a tourné en dev. La publier propose la mise en prod. |
 | PR « dev: », PR « prod: » | Les PR ouvertes par les workflows pour changer l'image d'un environnement. |
-| GitHub App | L'identité technique de votre équipe, qui ouvre ces PR de livraison. |
+| GitHub App | L'identité technique de votre projet, qui ouvre ces PR de livraison. |
 | Clé de déploiement | Le droit de lecture donné au homelab sur votre dépôt. |
 | Access | Cloudflare Access, le portier devant chaque adresse privée : il vérifie qui vous êtes avant de laisser passer. |
 | Authentik | Le service d'identité du homelab : il vous connecte par votre compte GitHub et demande un second facteur. |
-| gVisor | Le bac à sable dans lequel tourne chaque app. Il isole les équipes ; quelques images ne le supportent pas. |
+| gVisor | Le bac à sable dans lequel tourne chaque app. Il isole les projets ; quelques images ne le supportent pas. |
 | Secret scellé | Un secret chiffré pour un seul cluster (SealedSecret), qui peut être versé dans git. |

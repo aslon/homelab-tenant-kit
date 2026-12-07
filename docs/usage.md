@@ -1,10 +1,12 @@
-# Usage courant (guide des équipes, niveau 2)
+# Usage courant (guide du kit, niveau 2)
 
 Vous avez suivi le tutoriel du [modèle](https://github.com/aslon/homelab-tenant-template) et votre page tourne en dev.
 Ce guide couvre le quotidien : comprendre ce qui se passe, livrer une version, passer en prod, gérer les secrets et
 les accès. Les règles exactes, les quotas et le dépannage sont dans la [référence](reference.md).
 
-Dans les exemples, `monequipe` est votre équipe et `hello` votre app.
+Dans les exemples, `monprojet` est votre projet et `hello` son app. Chez vous, l'app porte le nom du projet
+(`./init.sh photos` : dossier `deploy/photos/`, namespace `photos-photos`, adresse `photos.alson-lab.fr`) : lisez
+`hello` comme ce nom.
 
 | Je veux… | Aller à |
 |---|---|
@@ -29,8 +31,8 @@ dans un dépôt ce qui doit tourner, et Argo CD l'applique.
 
 | Dépôt | Contient | Qui y écrit | Ce qu'il produit |
 |---|---|---|---|
-| **Code** (`monequipe/hello`) | le code de l'app, son `Dockerfile` | les développeurs | une **image** (`ghcr.io/monequipe/hello:1.4.0@sha256:…`), construite par votre CI |
-| **Déploiement** (`monequipe/monequipe-deploy`, créé depuis le modèle) | les manifests Kubernetes, et **quelle image** tourne dans chaque environnement | vous, ou votre CI par PR | ce que les clusters appliquent |
+| **Code** (`monprojet/hello`) | le code de l'app, son `Dockerfile` | les développeurs | une **image** (`ghcr.io/monprojet/hello:1.4.0@sha256:…`), construite par votre CI |
+| **Déploiement** (`monprojet/monprojet-deploy`, créé depuis le modèle) | les manifests Kubernetes, et **quelle image** tourne dans chaque environnement | vous, ou votre CI par PR | ce que les clusters appliquent |
 
 Le homelab ne lit **que le dépôt de déploiement**, et seulement sa branche `main`. Il ne voit jamais votre code.
 Séparer les deux est la pratique recommandée par Argo CD : un commit de code ne change rien en production tant
@@ -57,9 +59,9 @@ Chaque cluster ne lit que son dossier, et applique une fusion dans les 3 minutes
 | `deploy/hello/prod/` | non | oui |
 | `deploy/hello/base/` | oui | oui |
 
-Les deux clusters sont identiques ; votre app y porte le même namespace, `monequipe-hello`. Un dépôt porte une
-seule app : une autre app = une nouvelle demande à l'admin (même formulaire, mêmes membres) et un nouveau dépôt créé
-depuis le modèle.
+Les deux clusters sont identiques ; votre app y porte le même namespace, `monprojet-hello`. Un projet, c'est un
+dépôt et une app : une autre app = une nouvelle demande à l'admin (même formulaire, mêmes membres, un autre nom) et
+un nouveau dépôt créé depuis le modèle.
 
 ### Kustomize en 2 minutes
 
@@ -71,8 +73,8 @@ et utilisé par Argo CD. Il dit quels fichiers prendre et comment les ajuster. L
 | Rubrique de `dev/kustomization.yaml` | Rôle |
 |---|---|
 | `resources:` | Fichiers ou dossiers à inclure (`../base`, `page.yaml`…) |
-| `namespace:` | Namespace posé sur toutes les ressources (`monequipe-hello`) |
-| `labels:` | Label ajouté partout (`team: monequipe`, exigé par le homelab) |
+| `namespace:` | Namespace posé sur toutes les ressources (`monprojet-hello`) |
+| `labels:` | Label ajouté partout (`team: monprojet`, exigé par le homelab) |
 | `images:` | Image réelle : registre, `newTag`, `digest`. C'est ce qu'on change pour livrer une version. |
 | `patches:` | Retouches propres à l'environnement (nom d'hôte, page différente…) |
 
@@ -147,8 +149,8 @@ La page est montée sans `subPath` : après la fusion, le pod la voit en une min
 - **Un volume (PVC) retiré de `main` est supprimé avec ses données**, sans retour possible. Pour l'empêcher,
   annotez chaque PVC qui porte des données : `argocd.argoproj.io/sync-options: Prune=false,Delete=false`.
   `Prune=false` : retiré du dépôt, il reste (l'Application passe « OutOfSync », c'est normal ; vous le supprimez à la
-  main le jour voulu). `Delete=false` : il reste aussi quand l'Application elle-même est supprimée (départ de
-  l'équipe, retrait de l'app par l'admin). Les volumes ne sont pas sauvegardés non plus
+  main le jour voulu). `Delete=false` : il reste aussi quand l'Application elle-même est supprimée (départ du
+  projet, retrait de l'app par l'admin). Les volumes ne sont pas sauvegardés non plus
   ([référence](reference.md#ce-que-le-homelab-ne-garantit-pas)).
 
 ### Vos données
@@ -180,7 +182,7 @@ spec:
   d'une limite mémoire confortable, sinon le pod est tué (`OOMKilled`) avant d'avoir rempli son volume
   ([dépannage](reference.md#dépannage)).
 - **Taille** : la taille demandée est une **limite dure**, posée par le noyau : votre app reçoit « disque plein » à
-  ce niveau, sans toucher les autres équipes. Un volume ne s'agrandit pas : prévoyez large, dans le
+  ce niveau, sans toucher les autres projets. Un volume ne s'agrandit pas : prévoyez large, dans le
   [quota](reference.md#les-règles) (volumes de 1 à 10 Gi, 20 Gi par namespace).
 - **Suppression** : sur cette plateforme, Argo CD supprime ce qui disparaît de `main` et le stockage efface les
   données d'un volume supprimé. Protégez chaque volume qui compte par l'annotation décrite ci-dessus.
@@ -228,7 +230,7 @@ spec:
 - **Les migrations** s'exécutent au démarrage du conteneur (commande de l'image), avant le serveur : avec `Recreate`,
   aucune autre version n'écrit en même temps.
 - **Le premier compte d'administration** se crée à la main sur dev, une fois l'app démarrée :
-  `kubectl exec -it -n monequipe-hello deploy/hello -- <commande de création>` ([kubectl sur dev](#kubectl-sur-dev)).
+  `kubectl exec -it -n monprojet-hello deploy/hello -- <commande de création>` ([kubectl sur dev](#kubectl-sur-dev)).
   En prod, où vous n'avez pas `kubectl`, prévoyez une variable lue au premier démarrage, alimentée par un
   [secret](#secrets).
 - **HTTPS vu par l'app** : le TLS s'arrête chez Cloudflare, votre app reçoit du HTTP. Un framework qui contrôle
@@ -255,7 +257,7 @@ un utilisateur non root à UID numérique : `runAsNonRoot` refuse un nom d'utili
 ```yaml
 images:
   - name: hello                   # ne changez pas : c'est le nom écrit dans base/app.yaml
-    newName: ghcr.io/monequipe/mon-api
+    newName: ghcr.io/monprojet/mon-api
     newTag: 0.1.0
     digest: sha256:<64 caractères hexadécimaux>
 ```
@@ -323,9 +325,9 @@ identifiant en **lecture seule, limité à cette image** :
 
 1. **Le compte machine** : un compte GitHub ordinaire, créé pour un programme (ici, le cluster qui télécharge
    l'image) et non pour une personne. Il n'a accès qu'à ce que vous lui ouvrez, le seul paquet en lecture, alors
-   qu'un jeton de votre compte lirait tous vos paquets ; il appartient à l'équipe et survit au départ d'un membre ;
+   qu'un jeton de votre compte lirait tous vos paquets ; il appartient au projet et survit au départ d'un membre ;
    s'il fuit, il ne permet que de télécharger cette image. Créez-le comme tout compte (par exemple
-   `<équipe>-lecture`), avec sa propre adresse de courriel et sa double authentification ; GitHub admet un compte
+   `<projet>-lecture`), avec sa propre adresse de courriel et sa double authentification ; GitHub admet un compte
    machine par personne. Personne ne s'en sert au quotidien : seulement pour créer le jeton, puis le renouveler. Une
    GitHub App ne convient pas ici : ses jetons expirent au bout d'une heure.
 2. **Le droit de lecture**, depuis le compte qui possède l'image : la page du paquet (profil ou organisation →
@@ -341,7 +343,7 @@ identifiant en **lecture seule, limité à cette image** :
 
    ```bash
    read -rs JETON   # collez le jeton, puis Entrée
-   kubectl create secret docker-registry registre -n monequipe-hello \
+   kubectl create secret docker-registry registre -n monprojet-hello \
      --docker-server=ghcr.io --docker-username=<compte machine> --docker-password="$JETON" --dry-run=client -o yaml \
      | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/registre.sealed.yaml
    # puis la même commande avec sealing-prod.pem et deploy/hello/prod/registre.sealed.yaml
@@ -359,7 +361,7 @@ identifiant en **lecture seule, limité à cette image** :
            - name: registre
    ```
 
-Une autre équipe ne peut pas lancer votre image, même déjà présente
+Un autre projet ne peut pas lancer votre image, même déjà présente
 sur le serveur : le serveur ne réutilise une image privée en cache que pour un pod qui présente vos identifiants, et
 la redemande sinon au registre, qui refuse. Changer de jeton (rotation, expiration) : rescellez, fusionnez ; l'image
 est retirée une fois avec le nouveau jeton.
@@ -432,7 +434,7 @@ remplace celle de même nom, les autres restent.
 
 - un courriel s'envoie par l'API HTTPS d'un service d'envoi, pas en SMTP (25, 587) ;
 - une base de données externe (5432, 3306…) demande l'ouverture de son port ;
-- une app n'en joint aucune autre par le réseau interne, même de votre équipe : elle passe par son URL publique
+- une app n'en joint aucune autre par le réseau interne, même une autre des vôtres : elle passe par son URL publique
   (une app de dev, protégée par Access, n'est pas joignable ainsi).
 
 **Les données.** Une base SQLite ou un volume demande une seule réplique et `strategy: Recreate`, et les
@@ -504,7 +506,7 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow), hors release : sans
   version, la PR « prod: » de ce qui est en dev ; avec une version publiée (`v1.4.0`), la PR qui remet son image en
   prod (**retour arrière**). Fusionner cette PR déploie en prod ; **fumee** la vérifie.
-- Tous ouvrent leurs PR avec une **GitHub App** de l'équipe (variable `HOMELAB_APP_CLIENT_ID`, secret
+- Tous ouvrent leurs PR avec une **GitHub App** du projet (variable `HOMELAB_APP_CLIENT_ID`, secret
   `HOMELAB_APP_PRIVATE_KEY`) : GitHub ne lance aucune CI sur une PR ouverte par le jeton par défaut des workflows, et
   le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App (et
   avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions → General**), la
@@ -538,7 +540,7 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   PR prod à fusionner), tests (réussis, sautés, en échec), fumées et liens, image en dernier.
   N'ajoutez pas d'approbation obligatoire à ces environnements : la validation de la prod est la fusion de sa PR,
   et une règle bloquerait la fumée.
-- **En dev, `/health` est derrière Access** comme le reste : `smoke: true`, posé par l'admin à l'arrivée d'une équipe
+- **En dev, `/health` est derrière Access** comme le reste : `smoke: true`, posé par l'admin à l'arrivée d'un projet
   qui part du modèle (sinon, demandez-le-lui), ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
   derrière Access). Sans cela, le test de dev est sauté, sans échec, et **livrer** ne propose aucune version ; en
   prod, il tourne d'office (app publique),
@@ -553,8 +555,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 Mettre le code dans le dépôt de déploiement est une **simplification pour la prise en main**. La cible, ce sont
 [deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `livrer.yml` vont dans le dépôt de code ;
 la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
-(`repositories: <équipe>-deploy` dans `actions/create-github-app-token`). `livrer.yml` est alors à adapter : checkout
-du dépôt de déploiement (avec le jeton de l'App), `GH_REPO=<propriétaire>/<équipe>-deploy` pour `gh`, jeton de l'App
+(`repositories: <projet>-deploy` dans `actions/create-github-app-token`). `livrer.yml` est alors à adapter : checkout
+du dépôt de déploiement (avec le jeton de l'App), `GH_REPO=<propriétaire>/<projet>-deploy` pour `gh`, jeton de l'App
 aussi pour lire les checks (`GH_TOKEN_LECTURE` : le `GITHUB_TOKEN` du dépôt de code ne voit pas ceux de l'autre
 dépôt), et la fumée de dev lit `deploy/` dans ce checkout. Les releases vivent alors dans le dépôt de code (là où
 tourne **livrer** et son brouillon) : `publier.yml` et `verifier-version.sh` y vont aussi et ouvrent la PR prod sur le
@@ -579,7 +581,7 @@ est proposée : voir [Construire et livrer avec GitHub Actions](#construire-et-l
 ```yaml
 images:
   - name: hello                   # le nom écrit dans base/app.yaml
-    newName: ghcr.io/monequipe/hello
+    newName: ghcr.io/monprojet/hello
     newTag: 1.4.0                 # tag facultatif, conseillé pour la lisibilité ; jamais latest
     digest: sha256:<64 caractères hexadécimaux>
 ```
@@ -617,7 +619,7 @@ modèle) rejoue **les règles réelles des clusters** dans un cluster jetable, s
   change dans chaque rendu, dev et prod. Un refus se corrige avec la [table des règles](reference.md#les-règles).
 - Le kit est épinglé par SHA dans `.github/workflows/homelab.yml`, aux deux endroits (`uses` et `version-kit`) ;
   Dependabot propose chaque nouvelle version. Les règles, elles, sont toujours les règles courantes du homelab.
-- **Vert ne veut pas dire admis** : la CI suppose les valeurs par défaut de votre équipe (une app par dossier,
+- **Vert ne veut pas dire admis** : la CI suppose les valeurs par défaut de votre projet (une app par dossier,
   exposée en `<app>-dev.alson-lab.fr` et `<app>.alson-lab.fr`) et ne voit ni la compatibilité gVisor de votre image
   ni le déchiffrement de vos SealedSecret. Argo CD reste le juge ; un écart entre les deux, signalez-le à l'admin.
 - **Assistant de code** (Claude Code, Codex, Cursor, Zed…) : `AGENTS.md`, à la racine du dépôt, lui donne le
@@ -634,10 +636,10 @@ la même PR. Tant que les deux diffèrent, la CI échoue avec « Mettez version-
 ## Passer en production, la première fois
 
 `deploy/hello/prod/` existe dès le modèle, avec la même image qu'en dev, et **l'admin ouvre la prod en même temps que
-dev**, à l'arrivée de votre équipe : rien à demander. `https://hello.alson-lab.fr` affiche la page d'exemple dès votre
+dev**, à l'arrivée de votre projet : rien à demander. `https://hello.alson-lab.fr` affiche la page d'exemple dès votre
 première fusion, puis ce que vous y mettez en fusionnant une PR « prod: ».
 
-Vérifiez : `curl -s https://hello.alson-lab.fr` rend la page, et Argo CD prod montre `monequipe-hello` Synced et
+Vérifiez : `curl -s https://hello.alson-lab.fr` rend la page, et Argo CD prod montre `monprojet-hello` Synced et
 Healthy. Une sonde de l'admin surveille l'hôte.
 
 Restent à demander à l'admin : la prod d'une app ajoutée plus tard, et la protection d'une app de prod par Access.
@@ -653,7 +655,7 @@ double authentification.
 
 | | Adresse | Ce que vous pouvez faire |
 |---|---|---|
-| Votre app en dev | `https://hello-dev.alson-lab.fr` | La voir (réservée à votre équipe par Access) |
+| Votre app en dev | `https://hello-dev.alson-lab.fr` | La voir (réservée à vos membres par Access) |
 | Votre app en prod | `https://hello.alson-lab.fr` | Publique, sauf si vous avez demandé Access |
 | Argo CD dev | `https://argocd-dev.alson-lab.fr` | Vos Applications seulement : état, journaux, relance d'un Deployment, synchronisation |
 | Argo CD prod | `https://argocd.alson-lab.fr` | Vos Applications seulement : état, journaux, relance ; pas de synchronisation (la fusion sur `main` suffit) |
@@ -675,7 +677,7 @@ Première connexion :
 2. Dans Argo CD, cliquez ensuite sur **« Log in via Authentik »**. En prod, la session ouverte à l'étape 1 suffit
    souvent. En dev, Argo CD a son propre Authentik (celui du cluster dev) : GitHub et double authentification une
    seconde fois, avec un second appareil enregistré à la première connexion.
-3. Vous ne voyez que les Applications de votre équipe, `monequipe-<app>`. Une Application s'ouvre sur ses
+3. Vous ne voyez que les Applications de votre projet, `monprojet-<app>`. Une Application s'ouvre sur ses
    ressources ; un pod donne ses journaux (onglet « Logs ») ; un Deployment se relance par « Restart ». En dev,
    « Sync » applique tout de suite le dernier commit de `main` au lieu d'attendre (3 minutes au plus).
 
@@ -687,7 +689,7 @@ conteneur. Il ne permet pas de modifier les ressources Kubernetes (le déploieme
 fichiers ou leurs données. La prod n'a pas d'accès `kubectl`.
 
 **Une fois** : installez `cloudflared` et le greffon kubelogin (`kubectl oidc-login`), puis prenez le fichier
-`homelab-dev-<équipe>.yaml` remis par l'admin à votre arrivée (il ne contient aucun secret ; perdu, redemandez-le).
+`homelab-dev-<projet>.yaml` remis par l'admin à votre arrivée (il ne contient aucun secret ; perdu, redemandez-le).
 
 ```bash
 brew install cloudflared int128/kubelogin/kubelogin     # macOS ; ailleurs : cloudflared + « kubectl krew install oidc-login »
@@ -712,7 +714,7 @@ Attention : la formule `kubelogin` seule de Homebrew est l'outil d'Azure, pas ce
 2. Dans un autre terminal :
 
    ```bash
-   export KUBECONFIG=~/homelab-dev-<équipe>.yaml
+   export KUBECONFIG=~/homelab-dev-<projet>.yaml
    kubectl get pods
    ```
 
@@ -720,7 +722,7 @@ Attention : la formule `kubelogin` seule de Homebrew est l'outil d'Azure, pas ce
    authentification, comme pour Argo CD dev). Le jeton dure 10 minutes et se renouvelle seul pendant 8 h ; il est
    gardé dans le trousseau du poste. Le port local 8000 (ou 18000) doit être libre pendant cette connexion.
 
-| Permis, dans vos namespaces `<équipe>-<app>` | Refusé |
+| Permis, dans vos namespaces `<projet>-<app>` | Refusé |
 |---|---|
 | `get`, `describe`, `logs`, `events` sur pods, Deployments, Services, Ingress, Jobs, PVC, ConfigMaps, SealedSecrets | lire un Secret en clair |
 | `kubectl exec` dans un conteneur (s'il contient un shell) | créer, modifier, supprimer, `scale`, `rollout restart` (passez par git, ou « Restart » dans Argo CD) |
@@ -734,9 +736,9 @@ la page de connexion). Pour savoir si l'app répond, interrogez-la depuis son pr
 shell, seulement un client HTTP présent dans l'image :
 
 ```bash
-kubectl exec -n monequipe-hello deploy/hello -- wget -qO- http://localhost:8000/health
+kubectl exec -n monprojet-hello deploy/hello -- wget -qO- http://localhost:8000/health
 # image Python sans wget ni curl :
-kubectl exec -n monequipe-hello deploy/hello -- python -c \
+kubectl exec -n monprojet-hello deploy/hello -- python -c \
   "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').status)"
 ```
 
@@ -752,7 +754,7 @@ Jamais de `Secret` en clair dans le dépôt : chiffrez-le avec le certificat du 
 cluster, **son** namespace et sous **son** nom.
 
 ```bash
-kubectl create secret generic hello-cle -n monequipe-hello \
+kubectl create secret generic hello-cle -n monprojet-hello \
   --from-literal=API_KEY='…' --dry-run=client -o yaml \
   | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/hello-cle.sealed.yaml
 ```

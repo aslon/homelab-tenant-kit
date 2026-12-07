@@ -1,4 +1,4 @@
-# Référence (guide des équipes, niveau 3)
+# Référence (guide du kit, niveau 3)
 
 Ce que le homelab impose, ce qu'il fournit, ce qu'il ne garantit pas, et quoi faire d'un refus. Le parcours de
 départ est le tutoriel du [modèle](https://github.com/aslon/homelab-tenant-template) ; le quotidien, l'[usage
@@ -16,7 +16,7 @@ est refusée avec le message cité.
 | Limites `cpu`, `memory` et `ephemeral-storage` sur chaque conteneur | `Chaque conteneur doit déclarer resources.limits…` |
 | `sizeLimit` sur chaque `emptyDir` | `Chaque emptyDir doit déclarer sizeLimit.` |
 | `terminationGracePeriodSeconds` ≤ 30 | `terminationGracePeriodSeconds ne peut pas dépasser 30 secondes.` |
-| Labels `app` et `team` sur Deployment, StatefulSet, CronJob, Job | `Le label app est obligatoire…`, `Le label team … doit valoir monequipe.` |
+| Labels `app` et `team` sur Deployment, StatefulSet, CronJob, Job | `Le label app est obligatoire…`, `Le label team … doit valoir monprojet.` |
 | Image avec digest (`nom:tag@sha256:…`, tag facultatif), jamais `:latest`, registres `docker.io`, `ghcr.io`, `quay.io`, `registry.k8s.io`, `rg.fr-par.scw.cloud` | `Le tag latest est interdit et un digest est obligatoire…`, `Registre non autorisé…` |
 | Ingress : classe `traefik`, votre hôte et lui seul, pas d'annotation Traefik, pas de `defaultBackend` | `Hôte absent de l'annotation homelab.alson-lab.fr/allowed-hosts…`, `Annotation Traefik interdite…` |
 | App protégée par Access (`access: true`, sur demande) : chaque Ingress porte `traefik.ingress.kubernetes.io/router.entrypoints: web`, seule annotation Traefik admise ; sans elle, l'app serait joignable hors d'Access | `App access: true : chaque Ingress porte l'annotation traefik.ingress.kubernetes.io/router.entrypoints: web…` |
@@ -46,16 +46,16 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 - Argo CD lit `deploy/<app>/dev/` et `deploy/<app>/prod/` sur `main`, et rien d'autre.
 - Kustomize est le format éprouvé (celui du modèle) ; un dossier de YAML bruts marche aussi. Rendu sans helm, sans
   exec ni plugins.
-- Namespace : `<équipe>-<app>`, le même dans les deux clusters. Noms d'hôtes : `<app>-dev.alson-lab.fr` en dev,
+- Namespace : `<projet>-<app>`, le même dans les deux clusters. Noms d'hôtes : `<app>-dev.alson-lab.fr` en dev,
   `<app>.alson-lab.fr` en prod, attribués par l'admin.
 
 ## Remis par l'admin
 
-- Votre nom d'équipe et vos noms d'apps et d'hôtes.
+- Le nom de votre projet (celui de son app) et ses noms d'hôtes.
 - Deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur votre dépôt de déploiement
   (GitHub : Settings → Deploy keys → Add deploy key, sans cocher « Allow write access »).
 - Deux certificats publics, `sealing-dev.pem` et `sealing-prod.pem`, pour chiffrer vos secrets.
-- `homelab-dev-<équipe>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
+- `homelab-dev-<projet>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
 
 ## Dépannage
 
@@ -64,7 +64,7 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | Access : « That account does not have access » | Bouton « Google » au lieu d'« Authentik », compte GitHub différent de celui déclaré, ou déclaration pas encore appliquée par l'admin | Se reconnecter par « Authentik » avec le compte GitHub déclaré ; sinon, demander à l'admin |
 | Authentik : « Identité … non autorisée sur ce homelab » | Compte GitHub non déclaré, ou retiré | Demander à l'admin |
 | Argo CD : « Identité … non autorisée sur ce homelab » | Compte GitHub différent de celui déclaré | Se connecter à GitHub avec le compte déclaré ; sinon, demander à l'admin |
-| Argo CD : aucune Application visible | Groupe d'équipe pas encore appliqué, ou première livraison pas encore faite | Attendre quelques minutes, puis demander à l'admin |
+| Argo CD : aucune Application visible | Groupe du projet pas encore appliqué, ou première livraison pas encore faite | Attendre quelques minutes, puis demander à l'admin |
 | `ComparisonError` avec une erreur d'authentification ou de dépôt introuvable | Clé de déploiement absente du dépôt, ou adresse du dépôt différente de celle déclarée | Poser les deux clés, lecture seule ; vérifier l'adresse SSH avec l'admin |
 | `ComparisonError … app path does not exist` | Dossier `deploy/<app>/<env>/` absent sur `main` | Le créer et pousser |
 | CI `REFUS … : <message>`, ou ressource refusée dans Argo CD | Règle du homelab | Corriger le YAML d'après la [table des règles](#les-règles), pousser |
@@ -74,14 +74,14 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | Pod redémarré avec `OOMKilled` pendant une grosse écriture (import, envoi de fichiers, archive), alors que l'app consomme peu | Sous gVisor, le cache d'écriture compte dans la mémoire du pod : il dépasse la limite avant d'être écrit sur le disque | Relever `limits.memory` (quelques centaines de Mi pour une base ou un import) ; écrire par morceaux en forçant l'écriture sur disque (`fsync`) |
 | Écriture refusée : `No space left on device` | Volume plein : sa taille demandée est une limite dure | Faire de la place, ou un volume plus grand (un volume ne s'agrandit pas : copier les données dans un nouveau) |
 | 404 sur l'hôte | Hôte de l'Ingress différent de celui attribué, ou exposition pas encore faite par l'admin | Vérifier `host:` ; demander à l'admin |
-| `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la fusion de votre équipe | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
+| `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la déclaration de votre projet | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
 | 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
 | livrer : `Not Found` à l'étape « Jeton de la GitHub App » | App non installée sur le dépôt | **Install App** → ce dépôt (README du modèle, étape 4) |
 | livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
 | livrer : « Check en échec » | Un check rouge sur la PR « dev: » (le homelab refuse `deploy/`) ; la PR reste ouverte, rien n'est déployé | Lire le check, corriger `deploy/` ou `app/` : la livraison suivante remplace la PR |
 | livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé (**livrer** fusionne la PR « dev: » en squash), ou conflit | Retirer ces règles ([usage](usage.md#protéger-main)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
-| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin (posé d'office pour une équipe qui part du modèle) ; en attendant, vérifier dev, puis **Actions → promouvoir** |
+| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin (posé d'office pour un projet qui part du modèle) ; en attendant, vérifier dev, puis **Actions → promouvoir** |
 | « Sans GitHub App » (avertissement de livrer, publier ou promouvoir) | Variable `HOMELAB_APP_CLIENT_ID` ou secret `HOMELAB_APP_PRIVATE_KEY` absent | Créer l'App (README du modèle, étape 4) ; d'ici là, fermer et rouvrir chaque PR pour lancer la CI |
 | « Test de fumée sauté » | `/health` derrière Access : dev sans `smoke: true`, ou app de prod `access: true` | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, demander `smoke: true` |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
@@ -124,6 +124,6 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 
 ## Ce que vous ne pouvez pas faire
 
-Créer un namespace, toucher aux autres équipes, ouvrir un port public autre que votre hôte HTTPS, joindre le réseau
+Créer un namespace, toucher aux autres projets, ouvrir un port public autre que votre hôte HTTPS, joindre le réseau
 de la maison, lancer un conteneur privilégié ou root, écrire dans le cluster autrement que par `main`. C'est voulu :
 votre code arrive en production sans relecture de l'admin, ces règles sont la garantie qui le permet.

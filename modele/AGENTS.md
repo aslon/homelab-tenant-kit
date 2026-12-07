@@ -1,30 +1,30 @@
-# Consignes pour un assistant de code : dépôt de déploiement d'une équipe du homelab
+# Consignes pour un assistant de code : dépôt de déploiement d'un projet du homelab
 
-Ce dépôt décrit ce qui tourne pour l'équipe sur le homelab (Kubernetes, Argo CD). Il décrit le déploiement ; le
+Ce dépôt décrit ce qui tourne pour le projet sur le homelab (Kubernetes, Argo CD). Il décrit le déploiement ; le
 dossier `app/` (code et build) n'y est qu'une simplification pour la prise en main (voir Principe). Lis ces consignes avant de modifier quoi que ce soit.
 
-Ce fichier vient du kit du homelab et se met à jour avec lui : ne le modifie pas. Les consignes propres à l'équipe
+Ce fichier vient du kit du homelab et se met à jour avec lui : ne le modifie pas. Les consignes propres au projet
 vont dans un autre fichier (par exemple `CLAUDE.md`, après sa ligne `@AGENTS.md`).
 
 ## Contexte : la plateforme autour de ce dépôt
 
 Un seul serveur, sur une fibre domestique, sans engagement de disponibilité. Deux clusters Kubernetes (k3s)
-identiques : **dev** pour essayer, **prod** pour les utilisateurs. L'équipe n'a accès à aucun serveur : elle livre
+identiques : **dev** pour essayer, **prod** pour les utilisateurs. Les membres du projet n'ont accès à aucun serveur : ils livrent
 uniquement par ce dépôt.
 
-| Brique | Rôle pour l'équipe |
+| Brique | Rôle pour le projet |
 |---|---|
-| **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; l'équipe y voit ses seules Applications : état, journaux, relance ; « Sync » en dev seulement. C'est là qu'on voit pourquoi une livraison est refusée ou en échec (les runs de **livrer** et **fumee** le signalent dans Actions). |
+| **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; les membres y voient les seules Applications du projet : état, journaux, relance ; « Sync » en dev seulement. C'est là qu'on voit pourquoi une livraison est refusée ou en échec (les runs de **livrer** et **fumee** le signalent dans Actions). |
 | **Authentik** (un par cluster) | Identité : connexion par le compte GitHub déclaré à l'admin, plus une double authentification propre à Authentik. |
-| **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres de l'équipe seulement) ; l'app de prod est publique, sauf demande. |
+| **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres du projet seulement) ; l'app de prod est publique, sauf demande. |
 | **Traefik** | Routeur HTTP : l'Ingress de l'app relie son nom d'hôte au Service. Il est réglé par la plateforme, d'où l'interdiction des annotations Traefik. |
 | **gVisor** | Bac à sable de chaque pod : certaines apps n'y fonctionnent pas, et les écritures disque sont plus lentes. |
 | **Sealed Secrets** | Les secrets sont chiffrés avec `kubeseal`, une clé publique par cluster (`sealing-dev.pem`, `sealing-prod.pem`) ; seul le cluster visé peut les déchiffrer. |
-| **Stockage** | `tenant-local`, sur le disque du serveur. **Aucune sauvegarde par la plateforme** : l'équipe sauvegarde ses données elle-même. Un volume (PVC) retiré de `main` est **supprimé avec ses données** : chaque PVC qui porte des données doit avoir l'annotation `argocd.argoproj.io/sync-options: Prune=false,Delete=false`. |
-| **kubectl** | En dev seulement : lecture et `exec` dans les namespaces de l'équipe, par un tunnel et Authentik. Il ne modifie pas les ressources (le déploiement reste la fusion). Pas d'accès en prod. |
+| **Stockage** | `tenant-local`, sur le disque du serveur. **Aucune sauvegarde par la plateforme** : le projet sauvegarde ses données lui-même. Un volume (PVC) retiré de `main` est **supprimé avec ses données** : chaque PVC qui porte des données doit avoir l'annotation `argocd.argoproj.io/sync-options: Prune=false,Delete=false`. |
+| **kubectl** | En dev seulement : lecture et `exec` dans les namespaces du projet, par un tunnel et Authentik. Il ne modifie pas les ressources (le déploiement reste la fusion). Pas d'accès en prod. |
 
-Ce que l'admin fixe, et que l'équipe ne change pas : le nom de l'équipe, les apps, leurs noms d'hôte et leurs
-namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les membres.
+Ce que l'admin fixe, et que le projet ne change pas : son nom, son app (elle porte le nom du projet, sauf
+exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de la prod la première fois, les membres.
 
 ## Principe
 
@@ -39,10 +39,10 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
   modifiable), seulement si la fumée a vérifié dev (sans `smoke: true`, aucune version : **promouvoir** après
   vérification). La prod part d'une **release publiée** par un membre : **publier** vérifie que son image est celle de
   dev, vérifiée (statut « dev » vert du commit, posé par **livrer**), puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison viennent de la GitHub
-  App de l'équipe (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni
+  App du projet (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni
   par un jeton personnel ;
   **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; ne publiez pas de
-  release à la place de l'équipe ; **promouvoir**, à la main, ouvre la PR « prod: » de dev ou d'une version publiée
+  release à la place d'un membre ; **promouvoir**, à la main, ouvre la PR « prod: » de dev ou d'une version publiée
   (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
   **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
   un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (sauf ce que le run **livrer** en cours ou le run **publier** de la version vérifie déjà), attend
@@ -64,7 +64,7 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
 - Pod : `runtimeClassName: gvisor`, pas de root, `allowPrivilegeEscalation: false`, `drop: [ALL]`, seccomp
   `RuntimeDefault`, port supérieur à 1024, `terminationGracePeriodSeconds` au plus 30.
 - Chaque conteneur : `limits` cpu, memory et ephemeral-storage ; chaque `emptyDir` : `sizeLimit`.
-- Labels `app` et `team` (le nom de l'équipe) sur Deployment, StatefulSet, CronJob et Job.
+- Labels `app` et `team` (le nom du projet) sur Deployment, StatefulSet, CronJob et Job.
 - Ingress : classe `traefik`, le nom d'hôte de l'app et lui seul, aucune annotation Traefik, pas de
   `defaultBackend`. Seule exception : une app protégée par Access (`access: true`, décidé par l'admin) porte sur
   chaque Ingress `traefik.ingress.kubernetes.io/router.entrypoints: web`.
@@ -87,7 +87,7 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
   configuration. IP du visiteur : `Cf-Connecting-Ip`.
 - Cloudflare : 100 Mo par requête (`413`), réponse en 100 s au plus (`524`) : traitements longs dans un Job.
 - Sortie vers Internet en 80 et 443 seulement : courriel par API HTTPS, pas en SMTP ; aucune app jointe par le réseau
-  interne, même de l'équipe.
+  interne, même une autre app des mêmes membres.
 - SQLite ou volume : une réplique, `strategy: Recreate`, migrations au démarrage. Un retour arrière d'image ne
   défait pas une migration : migrations compatibles avec la version précédente, sauvegarde avant une promotion en
   prod qui migre.
@@ -109,12 +109,12 @@ Jamais de `Secret` en clair : un **SealedSecret par environnement**, chiffré av
 visé (`sealing-dev.pem`, `sealing-prod.pem`, remis par l'admin), portée `strict`. Il ne se déchiffre que dans son
 cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinaire, lisible par les pods de l'app.
 
-1. **Chiffrer.** La commande est lancée par un membre de l'équipe, qui tape la valeur lui-même. L'assistant prépare
+1. **Chiffrer.** La commande est lancée par un membre du projet, qui tape la valeur lui-même. L'assistant prépare
    la commande avec `…` à la place de la valeur : il ne demande jamais un secret, ne l'écrit dans aucun fichier et
    ne le fait passer par aucun message. `kubeseal --cert` travaille hors connexion.
 
    ```bash
-   kubectl create secret generic <app>-cle -n <équipe>-<app> \
+   kubectl create secret generic <app>-cle -n <projet>-<app> \
      --from-literal=API_KEY='…' --dry-run=client -o yaml \
      | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/<app>/dev/<app>-cle.sealed.yaml
    ```
@@ -143,9 +143,9 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Publique seulement si le code peut l'être (l'image contient le code, en clair pour Python ou Node) ; sinon
   privée, la cible pour du code non public. **livrer** avertit : image publique, ou privée sans
   `imagePullSecrets`.
-- Privée sur ghcr.io : compte machine (compte GitHub de l'équipe, créé pour le cluster, pas pour une personne) en
+- Privée sur ghcr.io : compte machine (compte GitHub du projet, créé pour le cluster, pas pour une personne) en
   **Read** sur le seul paquet, jeton classique `read:packages` à expiration
-  (pas de jeton *fine-grained*), créés par un membre de l'équipe ; l'assistant ne manipule jamais le jeton.
+  (pas de jeton *fine-grained*), créés par un membre du projet ; l'assistant ne manipule jamais le jeton.
 - Secret `registre` de type `docker-registry`, scellé pour dev et pour prod comme tout secret, déclaré dans
   `resources:` des deux environnements, nommé dans `base/app.yaml` (`imagePullSecrets: [{name: registre}]`).
 - Jeton expiré : `ImagePullBackOff` ; rescellez avec un nouveau jeton.
@@ -156,17 +156,17 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 
 - Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>-dev.alson-lab.fr` en
   dev, `<app>.alson-lab.fr` en prod). Un autre nom est refusé.
-- Ajouter une seconde app (un second dossier `deploy/<app>/`) : un dépôt porte une seule app. Une autre app = une
-  nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.
+- Ajouter une seconde app (un second dossier `deploy/<app>/`) : un projet, c'est un dépôt et une app. Une autre
+  app = une nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
   il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
   workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
-- Fusionner une PR « prod: » ou publier une release sans validation de l'équipe, ou faire fusionner la prod par un workflow.
+- Fusionner une PR « prod: » ou publier une release sans validation d'un membre, ou faire fusionner la prod par un workflow.
 - Proposer un retour arrière autrement que par `main` : `git revert` de la PR, ou **promouvoir** avec une version
   publiée (jamais le retour arrière de l'interface d'Argo CD).
-- Retirer ou renommer un PVC sans l'accord explicite de l'équipe : ses données seraient perdues.
+- Retirer ou renommer un PVC sans l'accord explicite d'un membre : ses données seraient perdues.
 
 ## Avant de proposer une PR
 
