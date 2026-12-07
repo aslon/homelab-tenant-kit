@@ -1,0 +1,196 @@
+# Publier : la mise en prod d'une version, à la publication d'une release (Releases → le brouillon tenu par livrer →
+# numéro modifiable → Publish). Visible dans Actions → publier, sur un seul graphe :
+#   vérification (numéro vX.Y.Z, l'image du commit de la release est celle qui tourne en dev, et ce commit porte le
+#     statut « dev » vert posé par livrer ; sinon la release redevient brouillon, son tag est supprimé ; GitHub ou le
+#     registre en erreur : échec simple, rien de défait, à relancer)
+#   → PR prod ouverte (même image, titre « prod: <app> sha-… (vX.Y.Z) », notes de version en lien ; la valider = la
+#     relire et la fusionner ; statut « prod » jaune sur le commit, « Prod : à valider » en tête des notes)
+#   → fumée prod : sautée au premier passage ; à la fusion de la PR prod, le workflow fumee relance ce job dans ce
+#     même run (relancer.sh, 30 jours au plus) : /health de prod, statut vert (ou rouge), « En prod depuis le … »,
+#     résultat commenté sur la PR prod. Relancer le run en entier est sans danger : une version déjà passée par ici
+#     n'est jamais dépubliée, et la fumée est rejouée pour de vrai.
+# Identifiant : la GitHub App du projet, comme livrer (sans App, PR ouverte par GITHUB_TOKEN, sans CI : fermez puis
+# rouvrez-la).
+name: publier
+run-name: prod ${{ github.event.release.tag_name }}
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
+concurrency:
+  group: publier
+  cancel-in-progress: false
+env:
+  APP: hello
+jobs:
+  verification:
+    name: vérification de la version
+    if: github.repository != 'aslon/homelab-tenant-template' # pas dans le modèle lui-même
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # refus : release remise en brouillon, tag supprimé
+      statuses: read # statut « dev » du commit (fumée de dev réussie), statut « prod » (version déjà passée)
+      packages: write # second nom vX.Y.Z de l'image (même digest)
+    outputs:
+      nom: ${{ steps.verif.outputs.nom }}
+      tag: ${{ steps.verif.outputs.tag }}
+      digest: ${{ steps.verif.outputs.digest }}
+      run_dev: ${{ steps.verif.outputs.run_dev }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # l'état courant de deploy/ (ce qui tourne en dev)
+          persist-credentials: false
+      - name: La version est celle qui tourne en dev, vérifiée
+        id: verif
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_ACTOR: ${{ github.actor }}
+          VERSION: ${{ github.event.release.tag_name }}
+          SHA: ${{ github.sha }} # commit du tag de la release
+          RELEASE_ID: ${{ github.event.release.id }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin >/dev/null
+          .github/scripts/verifier-version.sh
+
+  prod:
+    name: PR prod ouverte
+    needs: verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # branche de la PR (sans App), notes de la release
+      pull-requests: write # PR (sans App)
+      statuses: write # statut « prod » du commit
+    outputs:
+      url: ${{ steps.pr.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Jeton de la GitHub App
+        id: app
+        if: vars.HOMELAB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR vers prod (validation humaine)
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          AVEC_APP: ${{ steps.app.outputs.token != '' }}
+          DEPOT: ${{ github.repository }}
+          VERSION: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.html_url }}
+          NOM: ${{ needs.verification.outputs.nom }}
+          TAG: ${{ needs.verification.outputs.tag }}
+          DIGEST: ${{ needs.verification.outputs.digest }}
+        run: |
+          [ "$AVEC_APP" = true ] || echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN : GitHub n'y lance pas la CI du homelab. Fermez puis rouvrez la PR pour la lancer."
+          .github/scripts/image.sh fixer "deploy/$APP/prod/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
+          url="$(.github/scripts/pr.sh "$APP" prod "Version $VERSION : $NOTES (notes de version). Même image qu'en dev, où elle a passé le test de fumée.
+
+          **Valider la prod = relire et fusionner cette PR** (déploiement en 3 minutes environ, puis la fumée prod se relance dans le run publier)." "($VERSION)")"
+          echo "url=$url" >>"$GITHUB_OUTPUT"
+      - name: État de la prod (statut du commit, notes de la release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          URL: ${{ steps.pr.outputs.url }}
+          VERSION: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          # Prod déjà sur cette image (aucune PR) : rien à écrire ici, la fumée prod tourne dans ce run et tient l'état.
+          [ -z "$URL" ] || .github/scripts/etat-prod.sh attente "$VERSION" "$GITHUB_SHA" "$RELEASE_ID" "$URL"
+      - name: Résumé (PR prod, version, fumées, image)
+        env:
+          URL: ${{ steps.pr.outputs.url }}
+          VERSION: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.html_url }}
+          RUN_DEV: ${{ needs.verification.outputs.run_dev }}
+          DEPOT: ${{ github.repository }}
+          IMAGE: ${{ needs.verification.outputs.nom }}:${{ needs.verification.outputs.tag }}@${{ needs.verification.outputs.digest }}
+        run: |
+          pr="à fusionner pour valider la prod : $URL"; fp="en attente de la fusion de la PR prod"
+          [ -n "$URL" ] || { pr="rien à fusionner, la prod a déjà cette image"; fp="faite dans ce run (job suivant)"; }
+          .github/scripts/resume.sh "Mise en prod de $APP $VERSION" \
+            "PR prod|$pr" \
+            "Version|$VERSION, notes : $NOTES" \
+            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
+            "Fumée prod|$fp" \
+            "Image|$IMAGE"
+
+  fumee-prod:
+    name: fumée prod, après fusion de la PR
+    needs: [verification, prod]
+    # Sauté au premier passage (la prod attend la fusion de sa PR) ; relancé par fumee (relancer.sh) à la fusion.
+    # Prod déjà sur cette image (aucune PR à fusionner) : la fumée tourne tout de suite, jamais de vert sans test.
+    if: needs.prod.result == 'success' && (needs.prod.outputs.url == '' || github.run_attempt > 1)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # notes de la release
+      statuses: write # statut « prod » du commit
+      pull-requests: write # résultat de la fumée commenté sur la PR prod
+    environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → prod
+      name: prod
+      url: https://${{ env.APP }}.alson-lab.fr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # avec la PR prod fusionnée : le tag attendu
+          persist-credentials: false
+      - name: La prod a cette version (PR prod fusionnée)
+        id: garde
+        env:
+          TAG: ${{ needs.verification.outputs.tag }}
+        run: |
+          read -r _ tag _ < <(.github/scripts/image.sh lire "deploy/$APP/prod/kustomization.yaml")
+          if [ "$tag" != "$TAG" ]; then
+            echo "attente=true" >>"$GITHUB_OUTPUT"
+            echo "::error title=Prod sans cette version::deploy/$APP/prod a $tag, pas $TAG : fusionnez la PR prod de ce run, la fumée se relance seule."
+            exit 1
+          fi
+      - name: /health de prod répond la version validée
+        run: .github/scripts/fumee.sh app "$APP" prod
+      - name: État de la prod (statut du commit, notes de la release)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ETAT: ${{ steps.garde.outputs.attente == 'true' && 'attente' || (job.status == 'success' && 'verifiee' || 'echec') }}
+          VERSION: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          PR: ${{ needs.prod.outputs.url }}
+        run: |
+          # PR prod pas encore fusionnée (run relancé trop tôt) : la version reste « à valider », pas « en échec ».
+          lien="https://$APP.alson-lab.fr"; [ "$ETAT" != attente ] || lien="$PR"
+          .github/scripts/etat-prod.sh "$ETAT" "$VERSION" "$GITHUB_SHA" "$RELEASE_ID" "$lien" "$PR"
+      - name: Résumé (prod, version, fumées, image)
+        env:
+          URL: ${{ needs.prod.outputs.url }}
+          VERSION: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.html_url }}
+          RUN_DEV: ${{ needs.verification.outputs.run_dev }}
+          DEPOT: ${{ github.repository }}
+          IMAGE: ${{ needs.verification.outputs.nom }}:${{ needs.verification.outputs.tag }}@${{ needs.verification.outputs.digest }}
+        run: |
+          pr="fusionnée, $URL : prod validée et vérifiée, https://$APP.alson-lab.fr"
+          [ -n "$URL" ] || pr="aucune, la prod avait déjà cette image : vérifiée, https://$APP.alson-lab.fr"
+          .github/scripts/resume.sh "Mise en prod de $APP $VERSION" \
+            "PR prod|$pr" \
+            "Version|$VERSION, notes : $NOTES" \
+            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
+            "Fumée prod|vérifiée, https://$APP.alson-lab.fr" \
+            "Image|$IMAGE"

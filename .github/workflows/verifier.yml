@@ -8,7 +8,8 @@
 #     homelab:
 #       uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@<sha du tag>   # ou @v1
 #       with:
-#         team: <équipe>
+#         team: <projet>
+# La version du kit (scripts) est celle de uses: : elle est lue dans le fichier appelant, rien à recopier.
 # CI verte ne veut pas dire admis : gVisor, déchiffrement des SealedSecret et écarts aux valeurs par défaut de
 # l'équipe restent hors de portée ; les barrières sont celles du cluster.
 name: verifier
@@ -26,10 +27,10 @@ on:
         type: string
         default: "."
       version-kit:
-        description: Version du kit (scripts) ; le même SHA que celui de uses (vérifié, la CI échoue sinon)
+        description: Inutile chez un projet (la version est lue dans uses:) ; sert à l'auto-test du kit, appelé sans version
         required: false
         type: string
-        default: v1
+        default: ""
       version-regles:
         description: Ne pas changer hors des tests du kit ; les règles suivent toujours les clusters
         required: false
@@ -52,27 +53,48 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Kit (scripts)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: aslon/homelab-tenant-kit
-          ref: ${{ inputs.version-kit }}
-          path: .homelab-kit
-          persist-credentials: false
-      - name: Version du kit (uses et version-kit)
+      - name: Version du kit (lue dans uses)
+        id: version
         env:
           WORKFLOW_REF: ${{ github.workflow_ref }}
           VERSION_KIT: ${{ inputs.version-kit }}
           DEPOT_APPELANT: ${{ github.repository }}
         run: |
-          # github.workflow_ref = <dépôt appelant>/<chemin du workflow>@<ref> ; le fichier est dans le checkout.
+          # Un workflow réutilisable ne connaît pas sa propre version : elle est lue à la ligne uses: du fichier
+          # appelant (github.workflow_ref = <dépôt appelant>/<chemin du workflow>@<ref> ; fichier dans le checkout).
+          # Une PR Dependabot, qui ne change que uses:, passe donc seule. Ce bloc tourne avant le checkout du kit :
+          # il ne peut pas être un script du kit (tests/gitops/tenant-kit-ci.sh l'exécute tel quel).
           chemin="${WORKFLOW_REF#"$DEPOT_APPELANT"/}"; chemin="${chemin%%@*}"
-          .homelab-kit/version-kit.sh "$chemin" "$VERSION_KIT"
-      - name: Consignes des assistants de code (AGENTS.md, avertissement seul)
+          [ -f "$chemin" ] || { echo "::error::Workflow appelant introuvable : $chemin"; exit 1; }
+          refs="$(grep -oE 'aslon/homelab-tenant-kit/\.github/workflows/verifier\.yml@[^[:space:]#]+' "$chemin" | sed 's/.*@//' | sort -u || true)"
+          case "$(grep -c . <<<"$refs" || true)" in
+            0) ref="$VERSION_KIT" ;; # appel local (auto-test du kit) : la version vient de version-kit
+            1)
+              ref="$refs"
+              if [ -n "$VERSION_KIT" ] && [ "$VERSION_KIT" != "$ref" ]; then
+                echo "::warning title=version-kit inutile::version-kit ($VERSION_KIT) est ignoré : la version du kit est celle de uses: ($ref). Retirez la ligne version-kit de $chemin."
+              fi
+              ;;
+            *) echo "::error::Plusieurs versions de verifier.yml dans $chemin : une seule ligne uses: attendue"; exit 1 ;;
+          esac
+          [[ "$ref" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Version du kit introuvable dans $chemin (« $ref »)"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Version du kit : $ref"
+      - name: Kit (scripts)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aslon/homelab-tenant-kit
+          ref: ${{ steps.version.outputs.ref }}
+          path: .homelab-kit
+          fetch-depth: 0 # historique du modèle : modele.sh y reconnaît une ancienne version d'un fichier
+          persist-credentials: false
+      - name: Consignes des assistants de code et chaîne de livraison (avertissements seuls)
         env:
-          VERSION_KIT: ${{ inputs.version-kit }}
+          VERSION_KIT: ${{ steps.version.outputs.ref }}
+          TEAM: ${{ inputs.team }}
         run: |
           .homelab-kit/agents.sh . .homelab-kit "$VERSION_KIT"
+          .homelab-kit/modele.sh verifier . .homelab-kit "$VERSION_KIT" "$TEAM"
       - name: Kit (règles courantes)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,0 +1,12 @@
+# Mise à jour du SHA du kit du homelab (.github/workflows/homelab.yml) et des actions épinglées, chaque semaine.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Image de base de l'app d'exemple (app/Dockerfile, épinglée par digest).
+  - package-ecosystem: docker
+    directory: /app
+    schedule:
+      interval: weekly

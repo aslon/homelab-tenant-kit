@@ -1,0 +1,230 @@
+# Livrer : à chaque changement de app/ sur main, la livraison en dev, visible dans Actions → livrer :
+#   tests (de l'app, sur le code fusionné)
+#   → build (image linux/amd64 sur ghcr.io)
+#   → dev (PR « dev: » ouverte puis fusionnée dès que homelab / verifier est vert : déploiement continu en dev)
+#   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments ; réussie,
+#     elle pose le statut « dev » vert sur le commit : la preuve que publier lira)
+#   → version proposée : le brouillon de release (Releases) vise ce commit, numéro = dernière version + 1 sur la
+#     correction, modifiable à la main. Run vert = dev livrée et vérifiée, rien d'autre.
+# La prod est un geste à part : publier le brouillon (Releases → Publish) lance le workflow publier (vérification, PR
+# prod à fusionner, fumée prod). Rien n'est proposé si un check, le déploiement ou la fumée de dev échoue, ni si dev
+# n'est pas vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après
+# vérification).
+# Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
+# Identifiant : la GitHub App du projet (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
+# GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
+# fusionnez-la : le workflow fumee vérifie alors dev). Aucune version n'est proposée : la prod passe par Actions →
+# promouvoir. Se lance depuis main seulement ; un run plus ancien que ce qui tourne en dev est refusé (recul.sh).
+name: livrer
+on:
+  push:
+    branches: [main]
+    paths: ["app/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
+concurrency:
+  group: livrer
+  cancel-in-progress: false # une livraison à la fois ; une en attente remplacée par une plus récente est annulée
+env:
+  APP: hello
+jobs:
+  tests:
+    name: tests
+    if: github.repository != 'aslon/homelab-tenant-template' # pas dans le modèle lui-même
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      bilan: ${{ steps.tests.outputs.bilan }}
+    steps:
+      - name: Depuis main seulement
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          echo "::error title=livrer se lance depuis main::lancé depuis « $REF » : le code livré passe par main. Fusionnez d'abord votre PR, puis relancez depuis main."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests de l'app (bilan dans le résumé de fin de run)
+        id: tests
+        env:
+          TESTS_RESUME: "0"
+        run: .github/scripts/tests.sh
+
+  build:
+    name: build (image)
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # ghcr.io
+    outputs:
+      nom: ${{ steps.image.outputs.nom }}
+      tag: ${{ steps.image.outputs.tag }}
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image (construction et poussée)
+        id: image
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          nom="ghcr.io/${OWNER,,}/$APP"
+          tag="sha-${GITHUB_SHA::12}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          # Image de ce commit déjà poussée (run relancé) : on la reprend telle quelle, jamais reconstruite (un
+          # nouveau build donnerait un autre digest sous le même tag).
+          if digest="$(docker buildx imagetools inspect "$nom:$tag" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest)" &&
+            [[ "$digest" =~ ^sha256: ]]; then
+            echo "::notice title=Image déjà construite::$nom:$tag existe ($digest) : reprise sans reconstruire."
+          else
+            docker build --platform linux/amd64 --build-arg "APP_VERSION=$tag" \
+              --label "org.opencontainers.image.source=https://github.com/$DEPOT" -t "$nom:$tag" app
+            docker push "$nom:$tag"
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$nom:$tag" | sed 's/.*@//')"
+          fi
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest introuvable : $digest"; exit 1; }
+          echo "nom=$nom" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"; echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Visibilité de l'image (avertissement seul)
+        env:
+          NOM: ${{ steps.image.outputs.nom }}
+          TAG: ${{ steps.image.outputs.tag }}
+        run: .github/scripts/visibilite.sh "$NOM" "$TAG" "deploy/$APP"
+
+  dev:
+    name: dev (PR fusionnée sur checks verts)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # branche de la PR (sans App)
+      pull-requests: write # PR (sans App)
+      checks: read # suivi des checks de la PR
+      statuses: read
+    outputs:
+      avec_app: ${{ steps.app.outputs.token != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # l'état courant de deploy/, pas celui du commit qui a lancé le build
+          fetch-depth: 0 # historique complet : recul.sh compare le commit à livrer à celui qui tourne en dev
+          persist-credentials: false
+      - name: Jeton de la GitHub App
+        id: app
+        if: vars.HOMELAB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR vers dev
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          NOM: ${{ needs.build.outputs.nom }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          .github/scripts/recul.sh "deploy/$APP/dev/kustomization.yaml" "$GITHUB_SHA"
+          .github/scripts/image.sh fixer "deploy/$APP/dev/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
+          .github/scripts/pr.sh "$APP" dev "Construite depuis ${GITHUB_SHA::12} par le workflow livrer, qui la fusionne dès que les checks sont verts."
+      - name: Sans GitHub App, arrêt ici
+        if: steps.app.outputs.token == ''
+        run: |
+          echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN, sans CI : fermez puis rouvrez-la, fusionnez-la, puis Actions → promouvoir. Ou créez la GitHub App (README)."
+      - name: Fusion dès que les checks sont verts (déploiement en dev)
+        if: steps.app.outputs.token != '' && steps.pr.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN_LECTURE: ${{ secrets.GITHUB_TOKEN }}
+          URL: ${{ steps.pr.outputs.url }}
+        run: .github/scripts/fusionner.sh "$URL"
+
+  fumee-dev:
+    name: fumée dev
+    needs: dev
+    if: needs.dev.outputs.avec_app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write # statut « dev » du commit : la preuve que publier lit
+    environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → dev
+      name: dev
+      url: https://${{ env.APP }}-dev.alson-lab.fr
+    outputs:
+      verifie: ${{ steps.fumee.outputs.verifie }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # avec la PR dev fusionnée : le tag attendu
+          persist-credentials: false
+      - name: /health de dev répond la version livrée
+        id: fumee
+        run: |
+          sortie="$(.github/scripts/fumee.sh app "$APP" dev)" || { echo "$sortie"; exit 1; }
+          echo "$sortie"
+          # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, version non proposée.
+          if grep -q 'title=Test de fumée sauté' <<<"$sortie"; then
+            echo "verifie=false" >>"$GITHUB_OUTPUT"
+            echo "::warning title=Version non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
+          else
+            echo "verifie=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Statut « dev » du commit (vert seulement si la fumée a répondu)
+        if: always() && steps.fumee.outputs.verifie != 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ETAT: ${{ steps.fumee.outputs.verifie == 'true' && 'verifiee' || 'echec' }}
+        run: .github/scripts/etat-dev.sh "$ETAT" "$GITHUB_SHA" "https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+
+  version:
+    name: version proposée (brouillon)
+    needs: [tests, build, fumee-dev]
+    if: needs.fumee-dev.outputs.verifie == 'true' # jamais de version proposée pour une dev non vérifiée
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # brouillon de release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Brouillon de release (prochaine version)
+        id: brouillon
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          read -r version lien < <(.github/scripts/brouillon.sh "$GITHUB_SHA")
+          printf 'version=%s\nlien=%s\n' "$version" "$lien" >>"$GITHUB_OUTPUT"
+      - name: Résumé (version, tests, fumée, image)
+        env:
+          VERSION: ${{ steps.brouillon.outputs.version }}
+          LIEN: ${{ steps.brouillon.outputs.lien }}
+          TESTS: ${{ needs.tests.outputs.bilan }}
+          IMAGE: ${{ needs.build.outputs.nom }}:${{ needs.build.outputs.tag }}@${{ needs.build.outputs.digest }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          read -r r s e t <<<"$TESTS"
+          .github/scripts/resume.sh "Livraison en dev de $APP" \
+            "Mettre en prod|publier $VERSION (numéro modifiable, bouton Publish release en bas) : $LIEN" \
+            "Tests|$r réussis, $s sautés, $e en échec (sur $t)" \
+            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr" \
+            "Image|$IMAGE"

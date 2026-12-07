@@ -617,8 +617,8 @@ modèle) rejoue **les règles réelles des clusters** dans un cluster jetable, s
 
 - En ~40 s, il dit `OK hello/dev` ou `REFUS hello/dev : <message du cluster>`, et son résumé montre ce que la PR
   change dans chaque rendu, dev et prod. Un refus se corrige avec la [table des règles](reference.md#les-règles).
-- Le kit est épinglé par SHA dans `.github/workflows/homelab.yml`, aux deux endroits (`uses` et `version-kit`) ;
-  Dependabot propose chaque nouvelle version. Les règles, elles, sont toujours les règles courantes du homelab.
+- Le kit est épinglé par SHA dans `.github/workflows/homelab.yml`, à la ligne `uses:` ; Dependabot propose chaque
+  nouvelle version. Les règles, elles, sont toujours les règles courantes du homelab.
 - **Vert ne veut pas dire admis** : la CI suppose les valeurs par défaut de votre projet (une app par dossier,
   exposée en `<app>-dev.alson-lab.fr` et `<app>.alson-lab.fr`) et ne voit ni la compatibilité gVisor de votre image
   ni le déchiffrement de vos SealedSecret. Argo CD reste le juge ; un écart entre les deux, signalez-le à l'admin.
@@ -626,12 +626,27 @@ modèle) rejoue **les règles réelles des clusters** dans un cluster jetable, s
   contexte et les règles du homelab ; `CLAUDE.md` l'importe. Il vient du kit : ne le modifiez pas, ajoutez vos
   propres consignes dans `CLAUDE.md`. La CI avertit, sans échouer, s'il manque ou ne correspond plus à la version du
   kit, avec la commande pour le mettre à jour.
+- **Chaîne de livraison** (les workflows et scripts de `.github/`, venus du modèle) : la CI avertit de la même
+  façon quand certains de vos fichiers sont une ancienne version de ceux du modèle. Un fichier que vous avez adapté
+  n'est ni signalé ni touché.
 
 ### Mettre à jour la CI (PR Dependabot)
 
 À chaque nouvelle version du kit, Dependabot ouvre une PR qui change le SHA de `uses:` dans
-`.github/workflows/homelab.yml`. Elle ne change pas `version-kit`, qui doit valoir le même SHA : recopiez-le dans
-la même PR. Tant que les deux diffèrent, la CI échoue avec « Mettez version-kit au même SHA que uses: ».
+`.github/workflows/homelab.yml`. Rien d'autre à modifier : fusionnez-la quand elle est verte.
+
+Si le check `homelab / verifier` affiche ensuite l'avertissement « Chaîne de livraison à mettre à jour », le modèle
+a changé depuis votre copie. Sur une nouvelle branche, à la racine du dépôt, lancez la commande que donne
+l'avertissement, de cette forme :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aslon/homelab-tenant-kit/<sha>/modele.sh | bash -s -- maj <sha>
+```
+
+Elle remplace les fichiers en retard par ceux du modèle, à vos noms de projet et d'app, en gardant vos versions
+d'actions ; elle ajoute ceux qui manquent, et ne commite rien. Relisez `git diff`, puis ouvrez une PR. Un fichier
+que vous avez adapté (`tests.sh` pour un autre langage, par exemple) n'est pas touché : le journal du check le
+nomme, à vous d'y reporter ce qui a changé dans le modèle. `--tout`, en fin de commande, le remplace aussi.
 
 ## Passer en production, la première fois
 

@@ -159,9 +159,12 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Ajouter une seconde app (un second dossier `deploy/<app>/`) : un projet, c'est un dépôt et une app. Une autre
   app = une nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
-- Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
-  il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les
-  workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent, en gardant leurs actions épinglées par SHA.
+- Modifier `.github/workflows/homelab.yml` : seule la PR Dependabot du kit y change le SHA de `uses:`, rien d'autre
+  à recopier. Les workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent,
+  en gardant leurs actions épinglées par SHA.
+- Corriger à la main un fichier de `.github/` signalé par l'avertissement « Chaîne de livraison à mettre à jour »
+  du check `homelab` : lancer la commande que donne l'avertissement (elle ne touche pas aux fichiers adaptés),
+  relire `git diff`, ouvrir une PR.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
 - Fusionner une PR « prod: » ou publier une release sans validation d'un membre, ou faire fusionner la prod par un workflow.
 - Proposer un retour arrière autrement que par `main` : `git revert` de la PR, ou **promouvoir** avec une version

@@ -1,0 +1,12 @@
+# CI du homelab : chaque PR est vérifiée contre les règles réelles des clusters, dans un cluster k3d jetable.
+# Consultatif : une CI verte ne garantit pas l'admission (gVisor, SealedSecret, écarts accordés à votre projet).
+name: homelab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  homelab:
+    # Épinglé par SHA. PR DEPENDABOT : elle change ce SHA à chaque version du kit ; fusionnez-la quand elle est verte.
+    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@VERSION_DU_KIT
+    with:
+      team: monprojet

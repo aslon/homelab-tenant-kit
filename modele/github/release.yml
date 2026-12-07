@@ -1,0 +1,10 @@
+# Notes de version générées par GitHub (brouillon tenu par livrer, bouton « Generate release notes ») : les PR de
+# livraison (« dev: », « prod: », étiquette livraison posée par pr.sh) n'y figurent pas, seuls vos changements.
+changelog:
+  exclude:
+    labels: [livraison]
+  categories:
+    - title: Dépendances
+      labels: [dependencies]
+    - title: Changements
+      labels: ["*"]

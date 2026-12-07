@@ -1,0 +1,72 @@
+# Test de fumée après déploiement : à chaque fusion sur main qui touche deploy/<app>/{base,dev,prod}, attend que
+# /health de l'environnement touché réponde « ok <tag> » (le tag de son kustomization.yaml), 6 minutes au plus.
+# Échec = la version livrée ne tourne pas : voir Argo CD. /health de dev n'est joignable que si l'admin a déclaré
+# smoke: true pour l'app ; sinon le test de dev est sauté, sans échec. Lancement à la main : Actions → fumee → Run
+# workflow (tous les environnements). Désactiver : variable de dépôt HOMELAB_FUMEE = off.
+# Ce qu'un autre run vérifie n'est pas refait ici (relancer.sh, sur les faits et non sur le titre du commit) : dev
+# quand le run livrer de cette image est en cours ; prod quand un run publier a ouvert la PR de cette version (sa
+# fumée prod y est relancée, pour un seul graphe). Tout le reste est vérifié ici : PR « dev: » fusionnée à la main,
+# promouvoir sans version, run de plus de 30 jours, changement fait à la main.
+# Chaque vérification est un déploiement de l'environnement GitHub dev ou prod : page d'accueil du dépôt →
+# Deployments, la version active et l'historique de chaque environnement, avec le lien de l'app.
+name: fumee
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/*/dev/**", "deploy/*/prod/**", "deploy/*/base/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
+jobs:
+  cibles:
+    if: github.repository != 'aslon/homelab-tenant-template' && vars.HOMELAB_FUMEE != 'off'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # relance de la fumée prod dans le run publier
+    outputs:
+      liste: ${{ steps.cibles.outputs.liste }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # commit d'avant la fusion, pour savoir quels environnements ont changé
+          persist-credentials: false
+      - name: Environnements touchés
+        id: cibles
+        env:
+          AVANT: ${{ github.event_name == 'push' && github.event.before || '' }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Après une fusion : relancer.sh retire ce qu'un autre run vérifie (dev par le run livrer en cours, prod
+          # relancée dans le run publier de la version). À la main (Run workflow) : tout est vérifié ici.
+          if [ -n "$AVANT" ]; then l="$(.github/scripts/fumee.sh "$AVANT" "$GITHUB_SHA" --lister | .github/scripts/relancer.sh)"
+          else l="$(.github/scripts/fumee.sh tout --lister)"; fi
+          echo "liste=$(jq -cRn '[inputs | select(. != "") | split(" ") | {app: .[0], env: .[1]}]' <<<"$l")" >>"$GITHUB_OUTPUT"
+
+  fumee:
+    needs: cibles
+    if: needs.cibles.outputs.liste != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cible: ${{ fromJSON(needs.cibles.outputs.liste) }}
+    name: fumee ${{ matrix.cible.app }}/${{ matrix.cible.env }}
+    environment:
+      name: ${{ matrix.cible.env }}
+      url: ${{ matrix.cible.env == 'dev' && format('https://{0}-dev.alson-lab.fr', matrix.cible.app) || format('https://{0}.alson-lab.fr', matrix.cible.app) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: /health répond la version livrée
+        env:
+          APP_CIBLE: ${{ matrix.cible.app }}
+          ENV_CIBLE: ${{ matrix.cible.env }}
+        run: .github/scripts/fumee.sh app "$APP_CIBLE" "$ENV_CIBLE"

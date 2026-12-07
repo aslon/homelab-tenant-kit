@@ -1,0 +1,74 @@
+# Promouvoir en prod à la main, hors release (la voie normale : publier une release, workflow publier) : bouton
+# Actions → promouvoir → Run workflow. Sans version : PR qui recopie dans deploy/hello/prod exactement l'image de
+# deploy/hello/dev sur main (même tag, même digest : jamais d'image reconstruite pour la prod). Avec une version
+# publiée (ex. v1.4.0) : PR qui remet en prod l'image de cette release (retour arrière). Fusionner cette PR = déployer
+# en prod ; le workflow fumee la vérifie. Identifiant : comme livrer.yml (GitHub App, sinon GITHUB_TOKEN sans CI).
+name: promouvoir
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version publiée à remettre en prod (ex. v1.4.0) ; vide : l'image de dev"
+        required: false
+        default: ""
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
+jobs:
+  promouvoir:
+    if: github.repository != 'aslon/homelab-tenant-template' # pas dans le modèle lui-même
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # branche de la PR (sans App)
+      pull-requests: write # PR (sans App)
+      packages: read # digest de l'image d'une version
+    env:
+      APP: hello
+    steps:
+      - name: Depuis main seulement
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          echo "::error title=promouvoir se lance depuis main::lancé depuis « $REF » : le code livré passe par main. Fusionnez d'abord votre PR, puis relancez depuis main."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Jeton de la GitHub App
+        id: app
+        if: vars.HOMELAB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR vers prod
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          AVEC_APP: ${{ steps.app.outputs.token != '' }}
+          DEPOT: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          LECTURE: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          [ "$AVEC_APP" = true ] || echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN : GitHub n'y lance pas la CI du homelab. Fermez puis rouvrez la PR pour la lancer."
+          if [ -z "$VERSION" ]; then
+            .github/scripts/image.sh copier "deploy/$APP/dev/kustomization.yaml" "deploy/$APP/prod/kustomization.yaml"
+            .github/scripts/pr.sh "$APP" prod "Promotion à la main de l'image de dev. Fusionner = déployer en prod (3 minutes environ), puis le workflow fumee vérifie la prod." >/dev/null
+          else
+            [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version attendue au format vX.Y.Z : $VERSION"; exit 1; }
+            sha="$(GH_TOKEN="$LECTURE" gh api "repos/$DEPOT/commits/$VERSION" --jq .sha)" || { echo "::error::version $VERSION introuvable (Releases)"; exit 1; }
+            nom="ghcr.io/${OWNER,,}/$APP" tag="sha-${sha::12}"
+            echo "$LECTURE" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin >/dev/null
+            digest="$(docker buildx imagetools inspect "$nom:$tag" --format '{{json .Manifest}}' | jq -r .digest)" ||
+              { echo "::error title=Image de $VERSION introuvable::$nom:$tag n'est pas sur le registre (version supprimée, ou registre indisponible)."; exit 1; }
+            .github/scripts/image.sh fixer "deploy/$APP/prod/kustomization.yaml" "$nom" "$tag" "$digest"
+            .github/scripts/pr.sh "$APP" prod "Retour à la version $VERSION, à la main. Fusionner = déployer en prod (3 minutes environ), puis le workflow fumee vérifie la prod." "($VERSION)" >/dev/null
+          fi

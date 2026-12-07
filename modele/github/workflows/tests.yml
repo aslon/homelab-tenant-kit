@@ -1,0 +1,23 @@
+# Tests de l'app sur chaque PR qui touche app/ : ils tournent avant la fusion (test → fusion → livrer). livrer les
+# rejoue dans son build, sur le code fusionné. Check « tests / app » sous la PR ; ne le rendez pas obligatoire dans
+# le ruleset : il ne tourne pas sur les PR qui ne touchent pas app/ (dont les PR de livraison), qui resteraient
+# bloquées en attente.
+name: tests
+on:
+  pull_request:
+    paths: ["app/**"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests de l'app (bilan sous le graphe)
+        run: .github/scripts/tests.sh

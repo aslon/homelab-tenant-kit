@@ -34,11 +34,10 @@ jobs:
     uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@<sha du dernier tag vX.Y.Z>
     with:
       team: <votre projet>
-      version-kit: <le même sha>
 ```
 
-- **Épinglez par SHA** (Renovate ou Dependabot le mettent à jour) ; `@v1` avec `version-kit` par défaut est le
-  confort, au prix de suivre le kit sans relecture.
+- **Épinglez par SHA** (Renovate ou Dependabot le mettent à jour) : la version du kit est celle de `uses:`, rien
+  d'autre à recopier. `@v1` est le confort, au prix de suivre le kit sans relecture.
 - `permissions: contents: read` chez vous : le kit ne reçoit jamais de droit d'écriture.
 - Les règles, elles, sont toujours lues au tag `regles-courantes` : un workflow épinglé ne valide pas contre des règles
   périmées.
