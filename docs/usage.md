@@ -453,7 +453,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   **tests** (de l'app, sur le code fusionné) ; **build** (image `linux/amd64` poussée sur `ghcr.io/<compte en
   minuscules>/<app>:sha-<12 premiers caractères du commit>`) ; **dev** (PR qui écrit ce tag et son digest dans
   `deploy/<app>/dev/kustomization.yaml`, fusionnée par le workflow dès que ses checks sont verts : déploiement continu
-  en dev) ; **fumée dev** (`/health` répond `ok <tag>`) ; **version proposée** (le brouillon de release, ci-dessous).
+  en dev) ; **fumée dev** (`/health` répond `ok <tag>` ; réussie, elle pose le statut « dev » vert sur le commit, la
+  preuve que **publier** lira) ; **version proposée** (le brouillon de release, ci-dessous).
   Run vert = dev livrée et vérifiée, rien d'autre. Une étape rouge arrête le pipeline : aucune version proposée.
   **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : aucune version non plus,
   avertissement « Version non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR « dev: » est
@@ -473,23 +474,27 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   `git revert` ou un **promouvoir**, l'état affiché dans **Releases** (✅, Latest) peut rester sur la version
   défaite : **Deployments → prod** fait foi.
 - **publier** (`.github/workflows/publier.yml`), à la publication d'une release, sur un graphe : **vérification**
-  (l'image `sha-<12>` du commit de la release existe, c'est celle de dev, même digest, et le run **livrer** de ce
-  commit a réussi sa fumée de dev ; sinon la release redevient brouillon et son tag est supprimé, avec l'erreur
-  « Version … refusée » ; la version devient aussi un second nom de l'image, `<app>:v1.4.1`, même digest) ; **PR prod
+  (numéro `vX.Y.Z`, l'image `sha-<12>` du commit de la release existe, c'est celle de dev, même digest, et ce commit
+  porte le statut « dev » vert ; sinon la release redevient brouillon et son tag est supprimé, avec l'erreur
+  « Version … refusée » ; si GitHub ou le registre ne répondent pas, « Vérification … impossible » : rien n'est défait,
+  relancez le run ; la version devient aussi un second nom de l'image, `<app>:v1.4.1`, même digest) ; **PR prod
   ouverte** (« prod: <app> sha-… (v1.4.1) », même image, notes de version en lien, jamais fusionnée par le
   workflow) ; **fumée prod** (sautée au premier passage ; à la fusion de la PR, **fumee** la relance dans ce même
   run, 30 jours au plus). **Valider la prod, c'est relire et fusionner cette PR** : l'approbation reste dans Git.
   `deploy/<app>/prod/` garde `sha-…@digest` (l'identité de l'image, celle que `/health` annonce) ; la version se lit
   dans le titre de la PR, la release, le statut du commit et Deployments. En attente de validation : statut « prod »
   jaune sur le commit de la version et « ⏳ Prod : à valider » en tête des notes ; après la fumée : vert et « ✅ En prod
-  depuis le … » (rouge et « ❌ » si elle échoue).
+  depuis le … » (rouge et « ❌ » si elle échoue), et le résultat est commenté sur la PR prod : la personne qui l'a
+  fusionnée est prévenue. Relancer le run en entier (**Re-run all jobs**) est sans danger : une version déjà passée
+  par **publier** n'est jamais dépubliée, et la fumée prod est rejouée pour de vrai.
 - **tests** (`.github/workflows/tests.yml`), sur chaque PR qui touche `app/` : les tests de l'app avant la fusion
   (check `tests / app`, bilan dans le résumé du run, par `.github/scripts/tests.sh` : à adapter pour un autre
   langage). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient
   bloquées en attente.
-- **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
+- **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow** (depuis `main` seulement). L'image d'un commit déjà
   poussée est reprise (même digest), jamais reconstruite ; image déjà en place : notice « Rien à livrer », aucune
-  PR. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
+  PR ; PR encore ouverte d'une tentative en échec : reprise. Un run plus ancien que ce qui tourne en dev est refusé
+  (« Commit plus ancien que dev ») : dev ne recule que par `git revert`. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
   (run gris, normal). Même chose pour **publier** : deux releases publiées coup sur coup, celle du milieu reste
   sans PR prod. Chaque PR de livraison vient de la branche
   `livraison/<app>-<env>-<tag>-<8 caractères du digest>` et ne change que `deploy/<app>/<env>/kustomization.yaml`.
@@ -501,8 +506,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App (et
   avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions → General**), la
   PR « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI,
-  fusionnez-la. Dev n'est alors vérifié par aucune fumée, aucune version n'est proposée et une release publiée est
-  refusée : la prod passe seulement par **promouvoir** (fermez et rouvrez aussi sa PR).
+  fusionnez-la : **fumee** vérifie alors dev. Aucune version n'est proposée et une release publiée est refusée
+  (sans le statut « dev » posé par **livrer**) : la prod passe seulement par **promouvoir** (fermez et rouvrez aussi
+  sa PR).
 - Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
   ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
 - **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
@@ -516,9 +522,10 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **fumee** (`.github/workflows/fumee.yml`), après chaque fusion qui touche `deploy/<app>/dev`, `prod` ou
   `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
   `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Il couvre
-  aussi la prod et les changements faits à la main ; les PR « dev: » de **livrer** n'y repassent pas (**livrer** les
-  a vérifiées), et pour une PR « prod: » ouverte par **publier**, il relance la fumée prod de ce run au lieu de la
-  faire lui-même. Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt
+  aussi la prod et les changements faits à la main. Ce qu'un autre run vérifie n'est pas refait : dev quand le run
+  **livrer** de cette image est en cours, prod quand **publier** a ouvert la PR de cette version (il relance la fumée
+  prod de ce run au lieu de la faire lui-même). Le tri se fait sur le tag déployé, pas sur le titre du commit : squash
+  ou « merge commit », PR fusionnée par le workflow ou à la main, le résultat est le même. Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt
   `HOMELAB_FUMEE` = `off` (par exemple tant que votre app n'a pas de `/health`).
 - **Suivre les environnements** : chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`,
   réussi ou en échec (un test sauté compte comme réussi) : page d'accueil du dépôt → **Deployments** (version

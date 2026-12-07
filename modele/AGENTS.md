@@ -38,14 +38,14 @@ namespaces (`<équipe>-<app>`), l'ouverture de la prod la première fois, les me
   fumée de dev, puis tient à jour le brouillon de release (numéro = dernière version + 1 sur la correction,
   modifiable), seulement si la fumée a vérifié dev (sans `smoke: true`, aucune version : **promouvoir** après
   vérification). La prod part d'une **release publiée** par un membre : **publier** vérifie que son image est celle de
-  dev, vérifiée, puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison viennent de la GitHub
+  dev, vérifiée (statut « dev » vert du commit, posé par **livrer**), puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison viennent de la GitHub
   App de l'équipe (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni
   par un jeton personnel ;
   **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; ne publiez pas de
   release à la place de l'équipe ; **promouvoir**, à la main, ouvre la PR « prod: » de dev ou d'une version publiée
   (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
   **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
-  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (hors PR « dev: » de **livrer** et PR prod de **publier**), attend
+  un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (sauf ce que le run **livrer** en cours ou le run **publier** de la version vérifie déjà), attend
   `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
