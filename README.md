@@ -1,5 +1,8 @@
 # homelab-tenant-kit
 
+**Vous arrivez avec votre équipe ?** Commencez par la [vue d'ensemble](docs/vue-ensemble.md) (5 minutes), puis le
+[modèle de dépôt](https://github.com/aslon/homelab-tenant-template).
+
 CI des équipes qui déploient sur les clusters du homelab : chaque PR de votre dépôt de déploiement est vérifiée contre
 les **règles réelles** des clusters (admission, Pod Security restricted, quotas, types autorisés), rejouées dans un
 cluster k3d jetable. Rien n'est déployé, aucun secret n'est demandé.

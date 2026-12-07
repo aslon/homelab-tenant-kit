@@ -23,6 +23,9 @@ Deux limites à accepter avant de commencer :
 **Fusionner sur `main`, c'est déployer** : il n'y a pas d'autre geste. La plateforme n'a pas accès à votre dépôt de
 code ; elle récupère uniquement les images publiées sur votre registre et les fichiers de votre dépôt de déploiement.
 
+Pour démarrer, le modèle range le code et le déploiement dans **un seul dépôt** : c'est plus simple, et vous les
+séparerez plus tard si besoin.
+
 Vos applications sont accessibles en HTTPS par Cloudflare. Aucun port du serveur n'est exposé directement à Internet,
 et les accès privés sont protégés par une authentification.
 
@@ -94,6 +97,34 @@ secrets, `kubectl` pour lire l'état de vos apps en dev. Chaque outil est prése
 
 <p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre équipe. 4. Vous : première pull request, votre app en dev. 5. Vous puis l'admin : la prod." width="760"></p>
 
-Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de l'équipe, des comptes GitHub des membres et du nom de votre app.
+Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de l'équipe, des comptes GitHub des membres, du nom de votre app et de l'adresse de votre futur dépôt.
 
 **Prochaine action** : l'étape 1, puis le [tutoriel du modèle](https://github.com/aslon/homelab-tenant-template#readme).
+
+## Glossaire
+
+Les mots du guide, en une phrase chacun.
+
+| Mot | Ce qu'il veut dire ici |
+|---|---|
+| Dépôt de déploiement | Le dépôt git qui décrit ce qui doit tourner (dossier `deploy/`). C'est lui que la plateforme lit. |
+| Cluster | Un environnement d'exécution complet. Le homelab en a deux, séparés : dev et prod. |
+| Argo CD | L'outil qui lit votre dépôt de déploiement et applique ce qu'il décrit, dans chaque cluster. Son écran montre l'état de vos apps. |
+| Synced, Healthy | Dans Argo CD : « à jour avec `main` », et « l'app tourne ». |
+| Namespace | L'espace réservé à une app dans un cluster, nommé `<équipe>-<app>`. |
+| Image | Votre application empaquetée (Docker), prête à tourner. |
+| Registre | Le service qui stocke vos images : `ghcr.io` pour GitHub. |
+| Tag | Une étiquette lisible posée sur une image (`sha-1a2b3c4d5e6f`, `v1.4.1`). Elle peut être déplacée. |
+| Digest | L'empreinte `sha256:…` d'une image. Elle désigne un contenu précis, à l'octet près. |
+| Rendu | Le YAML final, produit à partir de `base/` et de `dev/` ou `prod/`. C'est lui qui est déployé. |
+| Check | Une vérification automatique affichée sous une PR, verte ou rouge. `homelab / verifier` rejoue les règles du homelab. |
+| Workflow, run | Un automatisme GitHub Actions (un fichier de `.github/workflows/`) ; un run est une de ses exécutions, visible dans l'onglet Actions. |
+| Fumée | La vérification faite après un déploiement : l'adresse `/health` de l'app doit répondre avec la version attendue. |
+| Version (release) | Un numéro (`v1.4.1`) posé sur un état du code qui a tourné en dev. La publier propose la mise en prod. |
+| PR « dev: », PR « prod: » | Les PR ouvertes par les workflows pour changer l'image d'un environnement. |
+| GitHub App | L'identité technique de votre équipe, qui ouvre ces PR de livraison. |
+| Clé de déploiement | Le droit de lecture donné au homelab sur votre dépôt. |
+| Access | Cloudflare Access, le portier devant chaque adresse privée : il vérifie qui vous êtes avant de laisser passer. |
+| Authentik | Le service d'identité du homelab : il vous connecte par votre compte GitHub et demande un second facteur. |
+| gVisor | Le bac à sable dans lequel tourne chaque app. Il isole les équipes ; quelques images ne le supportent pas. |
+| Secret scellé | Un secret chiffré pour un seul cluster (SealedSecret), qui peut être versé dans git. |

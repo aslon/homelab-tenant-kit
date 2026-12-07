@@ -447,7 +447,9 @@ garder.
 
 ## Construire et livrer avec GitHub Actions
 
-Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étape 5) :
+Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README du modèle, étapes 4 à 6) :
+
+<p align="center"><img src="images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : tests, build, PR dev fusionnée sur checks verts, fumée de dev, brouillon de version. Vous : publier la version, lien « Mettre en prod » (numéro modifiable). Automatique (publier) : vérification, PR prod avec la même image. Vous : la fusionner = valider ; la fumée prod se relance dans le run publier, puis ✅ et badge Latest. Retour arrière : git revert ou promouvoir une ancienne version." width="760"></p>
 
 - **livrer** (`.github/workflows/livrer.yml`), à chaque push sur `main` qui touche `app/`, la livraison en dev :
   **tests** (de l'app, sur le code fusionné) ; **build** (image `linux/amd64` poussée sur `ghcr.io/<compte en
@@ -561,8 +563,6 @@ dépôt de déploiement.
 
 ## Livrer une version
 
-<p align="center"><img src="images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : tests, build, PR dev fusionnée sur checks verts, fumée de dev, brouillon de version. Vous : publier la version, lien « Mettre en prod » (numéro modifiable). Automatique (publier) : vérification, PR prod avec la même image. Vous : la fusionner = valider ; la fumée prod se relance dans le run publier, puis ✅ et badge Latest. Retour arrière : git revert ou promouvoir une ancienne version." width="760"></p>
-
 1. **Code** : branche, PR, fusion. Votre CI construit l'image et la pousse sur votre registre.
 2. **Dev** : une PR change `newTag` **et** `digest` dans `deploy/hello/dev/kustomization.yaml`. Fusionnée, elle part
    en dev ; la prod ne bouge pas. Vérifiez sur `https://hello-dev.alson-lab.fr` et dans Argo CD dev.
@@ -572,7 +572,7 @@ dépôt de déploiement.
    l'image, pas les données).
 
 L'image s'écrit toujours avec son **digest** : sans lui, le cluster la refuse. Un tag se déplace, le digest désigne
-un octet précis, celui que vous avez testé. Avec le modèle, les étapes 1 et 2 sont automatiques et l'étape 3 vous
+un contenu précis, à l'octet près : celui que vous avez testé. Avec le modèle, les étapes 1 et 2 sont automatiques et l'étape 3 vous
 est proposée : voir [Construire et livrer avec GitHub Actions](#construire-et-livrer-avec-github-actions).
 
 ```yaml
@@ -583,8 +583,10 @@ images:
     digest: sha256:<64 caractères hexadécimaux>
 ```
 
+### Protéger `main`
+
 Protégez `main` du dépôt de déploiement : c'est votre seul contrôle avant la production, et le homelab ne le
-vérifie pas. **Settings → Rules → Rulesets**, une règle sur `main` :
+vérifie pas. **Settings → Rules → Rulesets**, une règle sur `main` (au clic près : README du modèle, étape 3) :
 
 - PR obligatoire, **sans approbation obligatoire** : elle bloquerait la fusion automatique des PR « dev: » par
   **livrer** (« Fusion impossible »). La relecture de la prod, c'est la fusion de sa PR par un membre ; à plusieurs,
