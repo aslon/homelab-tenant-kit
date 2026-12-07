@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 438" width="760" height="438" role="img" aria-labelledby="t d">
   <title id="t">Le parcours d'arrivée</title>
-  <desc id="d">1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle et donnez son adresse. 3. L'admin : déclare votre équipe et vous remet de quoi vous brancher. 4. Vous : première pull request, votre app en ligne en dev. 5. Vous, puis l'admin : demandez la prod ; une fois ouverte, vos fusions y partent seules.</desc>
+  <desc id="d">1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle et donnez son adresse. 3. L'admin : déclare votre équipe et vous remet de quoi vous brancher. 4. Vous : première pull request, votre app en ligne en dev. 5. Vous : la prod quand vous êtes prêts ; elle est déjà ouverte, vous publiez une version.</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -53,8 +53,7 @@
 
   <rect class="carte" x="24" y="350" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="382" r="14"/><text class="chiffre" x="56" y="387">5</text>
-  <rect class="vous" x="84" y="370" width="62" height="24" rx="12"/><text class="badge" x="115" y="387">Vous</text>
-  <rect class="admin" x="152" y="370" width="62" height="24" rx="12"/><text class="badge" x="183" y="387">Admin</text>
-  <text class="titre" x="232" y="377">Demandez la prod</text>
-  <text class="sous" x="232" y="399">Une fois ouverte par l'admin, vos fusions y partent seules</text>
+  <rect class="vous" x="84" y="370" width="130" height="24" rx="12"/><text class="badge" x="149" y="387">Vous</text>
+  <text class="titre" x="232" y="377">La prod, quand vous êtes prêts</text>
+  <text class="sous" x="232" y="399">Déjà ouverte par l'admin : vous publiez une version, rien à demander</text>
 </svg>

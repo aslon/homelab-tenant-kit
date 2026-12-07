@@ -156,6 +156,8 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 
 - Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>-dev.alson-lab.fr` en
   dev, `<app>.alson-lab.fr` en prod). Un autre nom est refusé.
+- Ajouter une seconde app (un second dossier `deploy/<app>/`) : un dépôt porte une seule app. Une autre app = une
+  nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml`, sauf dans la PR Dependabot du kit : elle change le SHA de `uses:`, et
   il faut recopier le même SHA dans `version-kit` (sinon « Mettez version-kit au même SHA que uses: »). Les

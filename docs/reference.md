@@ -55,7 +55,7 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 - Deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur votre dépôt de déploiement
   (GitHub : Settings → Deploy keys → Add deploy key, sans cocher « Allow write access »).
 - Deux certificats publics, `sealing-dev.pem` et `sealing-prod.pem`, pour chiffrer vos secrets.
-- Sur demande, `homelab-dev-<équipe>.yaml` pour `kubectl` en lecture sur dev (sans secret).
+- `homelab-dev-<équipe>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
 
 ## Dépannage
 
@@ -81,7 +81,7 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
 | livrer : « Check en échec » | Un check rouge sur la PR « dev: » (le homelab refuse `deploy/`) ; la PR reste ouverte, rien n'est déployé | Lire le check, corriger `deploy/` ou `app/` : la livraison suivante remplace la PR |
 | livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé (**livrer** fusionne la PR « dev: » en squash), ou conflit | Retirer ces règles ([usage](usage.md#protéger-main)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
-| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin ; en attendant, vérifier dev, puis **Actions → promouvoir** |
+| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin (posé d'office pour une équipe qui part du modèle) ; en attendant, vérifier dev, puis **Actions → promouvoir** |
 | « Sans GitHub App » (avertissement de livrer, publier ou promouvoir) | Variable `HOMELAB_APP_CLIENT_ID` ou secret `HOMELAB_APP_PRIVATE_KEY` absent | Créer l'App (README du modèle, étape 4) ; d'ici là, fermer et rouvrir chaque PR pour lancer la CI |
 | « Test de fumée sauté » | `/health` derrière Access : dev sans `smoke: true`, ou app de prod `access: true` | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, demander `smoke: true` |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |

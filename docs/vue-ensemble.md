@@ -95,7 +95,7 @@ vous n'écrivez aucun fichier Kubernetes pour votre premier déploiement.
 **Selon vos besoins, plus tard** : les bases de Kubernetes pour adapter l'exemple à votre app, `kubeseal` pour les
 secrets, `kubectl` pour lire l'état de vos apps en dev. Chaque outil est présenté au moment où il sert.
 
-<p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre équipe. 4. Vous : première pull request, votre app en dev. 5. Vous puis l'admin : la prod." width="760"></p>
+<p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre équipe. 4. Vous : première pull request, votre app en dev. 5. Vous : la prod, quand vous êtes prêts." width="760"></p>
 
 Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de l'équipe, des comptes GitHub des membres, du nom de votre app et de l'adresse de votre futur dépôt.
 

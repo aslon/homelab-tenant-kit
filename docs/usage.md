@@ -57,8 +57,9 @@ Chaque cluster ne lit que son dossier, et applique une fusion dans les 3 minutes
 | `deploy/hello/prod/` | non | oui |
 | `deploy/hello/base/` | oui | oui |
 
-Les deux clusters sont identiques ; votre app y porte le même namespace, `monequipe-hello`. Une seconde app =
-un second dossier `deploy/<app>/`, déclaré d'abord par l'admin (namespace et noms d'hôtes).
+Les deux clusters sont identiques ; votre app y porte le même namespace, `monequipe-hello`. Un dépôt porte une
+seule app : une autre app = une nouvelle demande à l'admin (même formulaire, mêmes membres) et un nouveau dépôt créé
+depuis le modèle.
 
 ### Kustomize en 2 minutes
 
@@ -537,8 +538,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   PR prod à fusionner), tests (réussis, sautés, en échec), fumées et liens, image en dernier.
   N'ajoutez pas d'approbation obligatoire à ces environnements : la validation de la prod est la fusion de sa PR,
   et une règle bloquerait la fumée.
-- **En dev, `/health` est derrière Access** comme le reste : demandez à l'admin `smoke: true` pour votre app, qui
-  ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
+- **En dev, `/health` est derrière Access** comme le reste : `smoke: true`, posé par l'admin à l'arrivée d'une équipe
+  qui part du modèle (sinon, demandez-le-lui), ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
   derrière Access). Sans cela, le test de dev est sauté, sans échec, et **livrer** ne propose aucune version ; en
   prod, il tourne d'office (app publique),
   sauf pour une app protégée par Access (`access: true`), sautée de même (✅ dans **Releases** veut alors dire
@@ -632,11 +633,14 @@ la même PR. Tant que les deux diffèrent, la CI échoue avec « Mettez version-
 
 ## Passer en production, la première fois
 
-`deploy/hello/prod/` existe dès le modèle, avec la même image qu'en dev. La première fois :
+`deploy/hello/prod/` existe dès le modèle, avec la même image qu'en dev, et **l'admin ouvre la prod en même temps que
+dev**, à l'arrivée de votre équipe : rien à demander. `https://hello.alson-lab.fr` affiche la page d'exemple dès votre
+première fusion, puis ce que vous y mettez en fusionnant une PR « prod: ».
 
-1. **Demandez la mise en production à l'admin** : il ouvre le nom d'hôte public et le namespace de prod.
-2. Vérifiez : `curl -s https://hello.alson-lab.fr` rend la page, et Argo CD prod montre `monequipe-hello` Synced et
-   Healthy. L'admin pose une sonde qui surveille l'hôte.
+Vérifiez : `curl -s https://hello.alson-lab.fr` rend la page, et Argo CD prod montre `monequipe-hello` Synced et
+Healthy. Une sonde de l'admin surveille l'hôte.
+
+Restent à demander à l'admin : la prod d'une app ajoutée plus tard, et la protection d'une app de prod par Access.
 
 En prod, votre hôte est **ouvert à tout Internet**, sauf si vous avez demandé Access : votre app porte sa propre
 authentification.
@@ -682,8 +686,8 @@ conteneur. Il ne permet pas de modifier les ressources Kubernetes (le déploieme
 `exec` exécute toutefois des commandes dans vos conteneurs de dev, y compris des commandes qui modifient leurs
 fichiers ou leurs données. La prod n'a pas d'accès `kubectl`.
 
-**Une fois** : installez `cloudflared` et le greffon kubelogin (`kubectl oidc-login`), puis demandez à l'admin votre
-fichier `homelab-dev-<équipe>.yaml` (il ne contient aucun secret).
+**Une fois** : installez `cloudflared` et le greffon kubelogin (`kubectl oidc-login`), puis prenez le fichier
+`homelab-dev-<équipe>.yaml` remis par l'admin à votre arrivée (il ne contient aucun secret ; perdu, redemandez-le).
 
 ```bash
 brew install cloudflared int128/kubelogin/kubelogin     # macOS ; ailleurs : cloudflared + « kubectl krew install oidc-login »
