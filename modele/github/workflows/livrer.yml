@@ -1,7 +1,8 @@
 # Livrer : à chaque changement de app/ sur main, la livraison en dev, visible dans Actions → livrer :
 #   tests (de l'app, sur le code fusionné)
 #   → build (image linux/amd64 sur ghcr.io)
-#   → dev (PR « dev: » ouverte puis fusionnée dès que homelab / verifier est vert : déploiement continu en dev)
+#   → dev (PR « dev: » ouverte) → approbation de sa CI → fusion dès que homelab / verifier est vert (déploiement
+#     continu en dev)
 #   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments ; réussie,
 #     elle pose le statut « dev » vert sur le commit : la preuve que publier lira)
 #   → version proposée : le brouillon de release (Releases) vise ce commit, numéro = dernière version + 1 sur la
@@ -11,10 +12,13 @@
 # n'est pas vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après
 # vérification).
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
-# Identifiant : la GitHub App du projet (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
-# GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
-# fusionnez-la : le workflow fumee vérifie alors dev). Aucune version n'est proposée : la prod passe par Actions →
-# promouvoir. Se lance depuis main seulement ; un run plus ancien que ce qui tourne en dev est refusé (recul.sh).
+# Identifiant (ADR-063) : GITHUB_TOKEN ouvre la PR dev ; GitHub met son run de CI en attente d'approbation, le job
+# approuver (seul à porter actions: write) approuve ce run-là et aucun autre (approuver.sh), puis fusion attend les
+# checks et fusionne ce commit-là (fusionner.sh, --match-head-commit). Repli : une GitHub App (variable
+# HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY) ouvre et fusionne la PR, sans approbation. Une fusion par
+# GITHUB_TOKEN ne déclenche pas le workflow fumee : la fumée de dev est faite ici. Réglage du dépôt requis : « Allow
+# GitHub Actions to create and approve pull requests ». Se lance depuis main seulement ; un run plus ancien que ce qui
+# tourne en dev est refusé (recul.sh).
 name: livrer
 on:
   push:
@@ -98,31 +102,31 @@ jobs:
           fi
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest introuvable : $digest"; exit 1; }
           echo "nom=$nom" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"; echo "digest=$digest" >>"$GITHUB_OUTPUT"
-      - name: Visibilité de l'image (avertissement seul)
+      - name: Visibilité de l'image (privée sans jeton = arrêt avant la PR dev)
         env:
           NOM: ${{ steps.image.outputs.nom }}
           TAG: ${{ steps.image.outputs.tag }}
         run: .github/scripts/visibilite.sh "$NOM" "$TAG" "deploy/$APP"
 
   dev:
-    name: dev (PR fusionnée sur checks verts)
+    name: dev (PR ouverte)
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: write # branche de la PR (sans App)
       pull-requests: write # PR (sans App)
-      checks: read # suivi des checks de la PR
-      statuses: read
     outputs:
       avec_app: ${{ steps.app.outputs.token != '' }}
+      url: ${{ steps.pr.outputs.url }}
+      sha: ${{ steps.pr.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main # l'état courant de deploy/, pas celui du commit qui a lancé le build
           fetch-depth: 0 # historique complet : recul.sh compare le commit à livrer à celui qui tourne en dev
           persist-credentials: false
-      - name: Jeton de la GitHub App
+      - name: Jeton de la GitHub App (repli, si elle est posée)
         id: app
         if: vars.HOMELAB_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -143,22 +147,64 @@ jobs:
           .github/scripts/recul.sh "deploy/$APP/dev/kustomization.yaml" "$GITHUB_SHA"
           .github/scripts/image.sh fixer "deploy/$APP/dev/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
           .github/scripts/pr.sh "$APP" dev "Construite depuis ${GITHUB_SHA::12} par le workflow livrer, qui la fusionne dès que les checks sont verts."
-      - name: Sans GitHub App, arrêt ici
-        if: steps.app.outputs.token == ''
-        run: |
-          echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN, sans CI : fermez puis rouvrez-la, fusionnez-la, puis Actions → promouvoir. Ou créez la GitHub App (README)."
-      - name: Fusion dès que les checks sont verts (déploiement en dev)
-        if: steps.app.outputs.token != '' && steps.pr.outputs.url != ''
+
+  approuver:
+    name: approbation de la CI de la PR
+    needs: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # le script
+      pull-requests: read # la PR relue avant d'approuver
+      actions: write # approuver le run de CI de cette PR, et rien d'autre (seul job avec ce droit)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Approbation du run homelab.yml de la PR (sans GitHub App)
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          AVEC_APP: ${{ needs.dev.outputs.avec_app }}
+          URL: ${{ needs.dev.outputs.url }}
+          SHA: ${{ needs.dev.outputs.sha }}
+        run: .github/scripts/approuver.sh "$URL" "$SHA"
+
+  fusion:
+    name: fusion sur checks verts (déploiement en dev)
+    needs: [dev, approuver]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # fusion (sans App)
+      pull-requests: write # fusion (sans App)
+      checks: read # suivi des checks de la PR
+      actions: read # gh pr checks lit le run de chaque check (GraphQL) : refusé sans ce droit sur un dépôt privé
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Jeton de la GitHub App (repli, si elle est posée)
+        id: app
+        if: vars.HOMELAB_APP_CLIENT_ID != '' && needs.dev.outputs.url != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Fusion dès que les checks sont verts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           GH_TOKEN_LECTURE: ${{ secrets.GITHUB_TOKEN }}
-          URL: ${{ steps.pr.outputs.url }}
-        run: .github/scripts/fusionner.sh "$URL"
+          URL: ${{ needs.dev.outputs.url }}
+          SHA: ${{ needs.dev.outputs.sha }}
+        run: .github/scripts/fusionner.sh "$URL" "$SHA"
 
   fumee-dev:
     name: fumée dev
-    needs: dev
-    if: needs.dev.outputs.avec_app == 'true'
+    needs: fusion
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -19,7 +19,7 @@ uniquement par ce dépôt.
 | **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres du projet seulement) ; l'app de prod est publique, sauf demande. |
 | **Traefik** | Routeur HTTP : l'Ingress de l'app relie son nom d'hôte au Service. Il est réglé par la plateforme, d'où l'interdiction des annotations Traefik. |
 | **gVisor** | Bac à sable de chaque pod : certaines apps n'y fonctionnent pas, et les écritures disque sont plus lentes. |
-| **Sealed Secrets** | Les secrets sont chiffrés avec `kubeseal`, une clé publique par cluster (`sealing-dev.pem`, `sealing-prod.pem`) ; seul le cluster visé peut les déchiffrer. |
+| **Sealed Secrets** | Les secrets sont chiffrés avec `kubeseal`, une clé publique par cluster (`.github/homelab/sealing-dev.pem`, `sealing-prod.pem`) ; seul le cluster visé peut les déchiffrer. |
 | **Stockage** | `tenant-local`, sur le disque du serveur. **Aucune sauvegarde par la plateforme** : le projet sauvegarde ses données lui-même. Un volume (PVC) retiré de `main` est **supprimé avec ses données** : chaque PVC qui porte des données doit avoir l'annotation `argocd.argoproj.io/sync-options: Prune=false,Delete=false`. |
 | **kubectl** | En dev seulement : lecture et `exec` dans les namespaces du projet, par un tunnel et Authentik. Il ne modifie pas les ressources (le déploiement reste la fusion). Pas d'accès en prod. |
 
@@ -38,9 +38,10 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
   fumée de dev, puis tient à jour le brouillon de release (numéro = dernière version + 1 sur la correction,
   modifiable), seulement si la fumée a vérifié dev (sans `smoke: true`, aucune version : **promouvoir** après
   vérification). La prod part d'une **release publiée** par un membre : **publier** vérifie que son image est celle de
-  dev, vérifiée (statut « dev » vert du commit, posé par **livrer**), puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison viennent de la GitHub
-  App du projet (`HOMELAB_APP_CLIENT_ID`, `HOMELAB_APP_PRIVATE_KEY`) : ne la remplacez jamais par `GITHUB_TOKEN` ni
-  par un jeton personnel ;
+  dev, vérifiée (statut « dev » vert du commit, posé par **livrer**), puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison sont ouvertes par
+  `GITHUB_TOKEN` ; le job **approuver**, seul à porter `actions: write`, approuve le run de CI de sa PR et d'aucune
+  autre (`.github/scripts/approuver.sh`) ; repli : la GitHub App du projet (`HOMELAB_APP_CLIENT_ID`,
+  `HOMELAB_APP_PRIVATE_KEY`) ; jamais de jeton personnel, jamais `actions: write` dans un autre job ;
   **valider la prod = relire et fusionner la PR « prod: »**, jamais fusionnée par un workflow ; ne publiez pas de
   release à la place d'un membre ; **promouvoir**, à la main, ouvre la PR « prod: » de dev ou d'une version publiée
   (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
@@ -106,7 +107,7 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
 ## Secrets : du chiffrement à l'app
 
 Jamais de `Secret` en clair : un **SealedSecret par environnement**, chiffré avec le certificat public du cluster
-visé (`sealing-dev.pem`, `sealing-prod.pem`, remis par l'admin), portée `strict`. Il ne se déchiffre que dans son
+visé (`.github/homelab/sealing-dev.pem`, `.github/homelab/sealing-prod.pem`, dans le dépôt), portée `strict`. Il ne se déchiffre que dans son
 cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinaire, lisible par les pods de l'app.
 
 1. **Chiffrer.** La commande est lancée par un membre du projet, qui tape la valeur lui-même. L'assistant prépare
@@ -116,10 +117,10 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
    ```bash
    kubectl create secret generic <app>-cle -n <projet>-<app> \
      --from-literal=API_KEY='…' --dry-run=client -o yaml \
-     | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/<app>/dev/<app>-cle.sealed.yaml
+     | kubeseal --cert .github/homelab/sealing-dev.pem --scope strict --format yaml > deploy/<app>/dev/<app>-cle.sealed.yaml
    ```
 
-   Même chose pour la prod, avec `sealing-prod.pem`, la valeur de prod et `deploy/<app>/prod/<app>-cle.sealed.yaml`.
+   Même chose pour la prod, avec `.github/homelab/sealing-prod.pem`, la valeur de prod et `deploy/<app>/prod/<app>-cle.sealed.yaml`.
 2. **Déclarer** chaque fichier dans `resources:` de `dev/kustomization.yaml` et de `prod/kustomization.yaml`.
 3. **Passer à l'app**, dans le Deployment (dans `base/` si le Secret existe dans les deux environnements, sinon par
    un patch du seul environnement qui l'a) :
@@ -141,14 +142,17 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 ## Image privée
 
 - Publique seulement si le code peut l'être (l'image contient le code, en clair pour Python ou Node) ; sinon
-  privée, la cible pour du code non public. **livrer** avertit : image publique, ou privée sans
-  `imagePullSecrets`.
+  privée, la cible pour du code non public. **livrer** avertit pour une image publique, et s'arrête avant
+  la PR dev pour une image privée sans `imagePullSecrets`.
 - Privée sur ghcr.io : compte machine (compte GitHub du projet, créé pour le cluster, pas pour une personne) en
   **Read** sur le seul paquet, jeton classique `read:packages` à expiration
   (pas de jeton *fine-grained*), créés par un membre du projet ; l'assistant ne manipule jamais le jeton.
-- Secret `registre` de type `docker-registry`, scellé pour dev et pour prod comme tout secret, déclaré dans
-  `resources:` des deux environnements, nommé dans `base/app.yaml` (`imagePullSecrets: [{name: registre}]`).
-- Jeton expiré : `ImagePullBackOff` ; rescellez avec un nouveau jeton.
+- `./init.sh --registre <compte-machine>`, lancé par un membre (il tape le jeton et sa date d'expiration, sans
+  écho), écrit le Secret `registre` scellé pour dev et pour prod, déclaré dans `resources:` des deux environnements,
+  nommé dans `base/app.yaml` (`imagePullSecrets: [{name: registre}]`) ; autre registre que ghcr.io : même Secret, à
+  la main.
+- Jeton expiré : `ImagePullBackOff` ; nouveau jeton, puis relancer `./init.sh --registre` (date d'expiration en tête
+  de `registre.sealed.yaml`).
 - GitHub Free : 500 Mo de stockage et 1 Go de transfert par mois pour les images privées ; supprimer les anciennes
   versions, garder celles de `dev/` et `prod/`.
 
@@ -167,6 +171,8 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
   relire `git diff`, ouvrir une PR.
 - Pousser une image ou écrire `newTag` et `digest` à la main quand le workflow **livrer** existe.
 - Fusionner une PR « prod: » ou publier une release sans validation d'un membre, ou faire fusionner la prod par un workflow.
+- Poser un statut ou un check nommé `homelab / verifier` (API statuses ou checks, depuis un workflow ou un script) :
+  ce check est une aide, pas une barrière ; les clusters refusent de toute façon ce qui sort des règles.
 - Proposer un retour arrière autrement que par `main` : `git revert` de la PR, ou **promouvoir** avec une version
   publiée (jamais le retour arrière de l'interface d'Argo CD).
 - Retirer ou renommer un PVC sans l'accord explicite d'un membre : ses données seraient perdues.

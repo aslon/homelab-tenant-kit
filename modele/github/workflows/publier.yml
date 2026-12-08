@@ -3,14 +3,14 @@
 #   vérification (numéro vX.Y.Z, l'image du commit de la release est celle qui tourne en dev, et ce commit porte le
 #     statut « dev » vert posé par livrer ; sinon la release redevient brouillon, son tag est supprimé ; GitHub ou le
 #     registre en erreur : échec simple, rien de défait, à relancer)
-#   → PR prod ouverte (même image, titre « prod: <app> sha-… (vX.Y.Z) », notes de version en lien ; la valider = la
+#   → PR prod ouverte, sa CI approuvée (même image, titre « prod: <app> sha-… (vX.Y.Z) », notes de version en lien ; la valider = la
 #     relire et la fusionner ; statut « prod » jaune sur le commit, « Prod : à valider » en tête des notes)
 #   → fumée prod : sautée au premier passage ; à la fusion de la PR prod, le workflow fumee relance ce job dans ce
 #     même run (relancer.sh, 30 jours au plus) : /health de prod, statut vert (ou rouge), « En prod depuis le … »,
 #     résultat commenté sur la PR prod. Relancer le run en entier est sans danger : une version déjà passée par ici
 #     n'est jamais dépubliée, et la fumée est rejouée pour de vrai.
-# Identifiant : la GitHub App du projet, comme livrer (sans App, PR ouverte par GITHUB_TOKEN, sans CI : fermez puis
-# rouvrez-la).
+# Identifiant : comme livrer (ADR-063) : PR ouverte par GITHUB_TOKEN, son run de CI approuvé par le job approuver (seul
+# à porter actions: write) ; repli : la GitHub App du projet. La PR prod n'est jamais fusionnée par un workflow.
 name: publier
 run-name: prod ${{ github.event.release.tag_name }}
 on:
@@ -71,12 +71,14 @@ jobs:
       statuses: write # statut « prod » du commit
     outputs:
       url: ${{ steps.pr.outputs.url }}
+      sha: ${{ steps.pr.outputs.sha }}
+      avec_app: ${{ steps.app.outputs.token != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
-      - name: Jeton de la GitHub App
+      - name: Jeton de la GitHub App (repli, si elle est posée)
         id: app
         if: vars.HOMELAB_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -89,7 +91,6 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
-          AVEC_APP: ${{ steps.app.outputs.token != '' }}
           DEPOT: ${{ github.repository }}
           VERSION: ${{ github.event.release.tag_name }}
           NOTES: ${{ github.event.release.html_url }}
@@ -97,7 +98,6 @@ jobs:
           TAG: ${{ needs.verification.outputs.tag }}
           DIGEST: ${{ needs.verification.outputs.digest }}
         run: |
-          [ "$AVEC_APP" = true ] || echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN : GitHub n'y lance pas la CI du homelab. Fermez puis rouvrez la PR pour la lancer."
           .github/scripts/image.sh fixer "deploy/$APP/prod/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
           url="$(.github/scripts/pr.sh "$APP" prod "Version $VERSION : $NOTES (notes de version). Même image qu'en dev, où elle a passé le test de fumée.
 
@@ -130,6 +130,28 @@ jobs:
             "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
             "Fumée prod|$fp" \
             "Image|$IMAGE"
+
+  approuver:
+    name: approbation de la CI de la PR
+    needs: prod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # le script
+      pull-requests: read # la PR relue avant d'approuver
+      actions: write # approuver le run de CI de cette PR, et rien d'autre (seul job avec ce droit)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Approbation du run homelab.yml de la PR (sans GitHub App)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          AVEC_APP: ${{ needs.prod.outputs.avec_app }}
+          URL: ${{ needs.prod.outputs.url }}
+          SHA: ${{ needs.prod.outputs.sha }}
+        run: .github/scripts/approuver.sh "$URL" "$SHA"
 
   fumee-prod:
     name: fumée prod, après fusion de la PR

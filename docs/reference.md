@@ -51,10 +51,13 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 
 ## Remis par l'admin
 
+Les deux certificats publics de scellement ne sont plus remis : ils sont dans le dépôt, `.github/homelab/sealing-dev.pem`
+et `.github/homelab/sealing-prod.pem`, et dans le kit (`certs/`). Un changement de certificat arrive avec la chaîne de
+livraison (avertissement « Chaîne de livraison à mettre à jour »).
+
 - Le nom de votre projet (celui de son app) et ses noms d'hôtes.
 - Deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur votre dépôt de déploiement
   (GitHub : Settings → Deploy keys → Add deploy key, sans cocher « Allow write access »).
-- Deux certificats publics, `sealing-dev.pem` et `sealing-prod.pem`, pour chiffrer vos secrets.
 - `homelab-dev-<projet>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
 
 ## Dépannage
@@ -77,15 +80,28 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 | `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la déclaration de votre projet | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
 | 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
-| livrer : `Not Found` à l'étape « Jeton de la GitHub App » | App non installée sur le dépôt | **Install App** → ce dépôt (README du modèle, étape 4) |
-| livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
+| livrer : `Not Found` à l'étape « Jeton de la GitHub App » | Repli GitHub App : variable `HOMELAB_APP_CLIENT_ID` posée, App non installée sur le dépôt | **Install App** → ce dépôt ([livrer avec une GitHub App](usage.md#livrer-avec-une-github-app)) ; ou supprimer la variable pour revenir à l'approbation |
+| livrer, publier, promouvoir : « GitHub Actions is not permitted to create or approve pull requests » | Réglage du dépôt absent | **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**, puis **Re-run** |
+| « Aucun run à approuver » (job approbation) | Aucun run `homelab.yml` en attente pour la PR en 3 min : réglage du dépôt absent, workflow `homelab` désactivé, ou GitHub a changé l'approbation | Vérifier le réglage ci-dessus et l'onglet Actions, puis **Re-run** ; sinon passer à une [GitHub App](usage.md#livrer-avec-une-github-app) |
+| « Approbation refusée » (job approbation) | Le run ou la PR ne correspondent pas à ce que le workflow a ouvert (commit ajouté sur la branche, autre workflow, autre auteur, deux runs en attente) : rien n'est approuvé | Ne poussez rien sur une branche `livraison/…` ; relancez **livrer** (la livraison suivante remplace la PR) |
+| « Approbation refusée par GitHub » | GitHub n'accepte plus l'approbation par le workflow (`HTTP 403`) | Passer à une [GitHub App](usage.md#livrer-avec-une-github-app), puis **Re-run** |
+| livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, run non approuvé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
 | livrer : « Check en échec » | Un check rouge sur la PR « dev: » (le homelab refuse `deploy/`) ; la PR reste ouverte, rien n'est déployé | Lire le check, corriger `deploy/` ou `app/` : la livraison suivante remplace la PR |
-| livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé (**livrer** fusionne la PR « dev: » en squash), ou conflit | Retirer ces règles ([usage](usage.md#protéger-main)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
+| livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé (**livrer** fusionne la PR « dev: » en squash), conflit, ou commit ajouté sur la branche depuis la vérification | Retirer ces règles ([usage](usage.md#protéger-main)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
 | livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin (posé d'office pour un projet qui part du modèle) ; en attendant, vérifier dev, puis **Actions → promouvoir** |
-| « Sans GitHub App » (avertissement de livrer, publier ou promouvoir) | Variable `HOMELAB_APP_CLIENT_ID` ou secret `HOMELAB_APP_PRIVATE_KEY` absent | Créer l'App (README du modèle, étape 4) ; d'ici là, fermer et rouvrir chaque PR pour lancer la CI |
 | « Test de fumée sauté » | `/health` derrière Access : dev sans `smoke: true`, ou app de prod `access: true` | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, demander `smoke: true` |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
-| « Image privée sans jeton » (avertissement), puis `ImagePullBackOff` | Image privée sur ghcr.io, sans `imagePullSecrets` | Image publique, ou jeton scellé ([image publique ou privée](usage.md#image-publique-ou-privée)) |
+| `init.sh --gh` : « … n'en est pas admin » | `gh` connecté sur un autre compte que le propriétaire du dépôt | `gh auth status`, `gh auth switch` (ou `gh auth login`), puis relancer |
+| `init.sh --gh` : « gh auth refresh -s workflow » ou « gh auth setup-git » | `origin` en https : `gh` sans le droit de pousser `.github/workflows/`, ou git ne passe pas par `gh` | La commande affichée, puis relancer |
+| `init.sh --gh` : « clé … prévue pour le dépôt …, origin est … » | Fichier de clés fait pour un autre nom de dépôt que celui créé | Prévenir l'admin avec le nom exact du dépôt (`<vous>/<projet>-deploy`) : il refait le fichier |
+| `init.sh --gh` : « posée en écriture » | Clé collée avec « Allow write access » coché | La supprimer dans **Settings → Deploy keys**, la recoller sans cocher, relancer |
+| `init.sh --gh` : « AVERTISSEMENT : aucune protection de main sans GitHub Pro » | Dépôt privé sur un compte gratuit : GitHub refuse le ruleset | Passer à GitHub Pro puis relancer, ou rendre le dépôt public ; sinon, recopier l'avertissement à l'admin |
+| `--registre` : « jeton refusé : un jeton classique commence par ghp_ » | Jeton *fine-grained* (`github_pat_…`) : il ne lit pas ghcr.io | Jeton classique `read:packages` du compte machine ([image privée](usage.md#image-publique-ou-privée)) |
+| `--registre` : « date refusée » | Date pas au format `AAAA-MM-JJ`, ou déjà passée | La date affichée par GitHub à la création du jeton ; un jeton expiré est à refaire |
+| `--registre` : « kubeseal introuvable » | Outil absent du poste | `brew install kubeseal`, ou un binaire des [releases](https://github.com/bitnami-labs/sealed-secrets/releases) |
+| `--registre` : « sealing-dev.pem absent » | Chaîne de livraison d'avant le kit v1.12.0 | La mettre à jour (avertissement « Chaîne de livraison à mettre à jour » du check `homelab`) |
+| livrer : « Image privée sans jeton » (build en échec, aucune PR dev) | Image privée sur ghcr.io, sans `imagePullSecrets` dans `deploy/<app>/` | Image publique, ou jeton scellé ([image publique ou privée](usage.md#image-publique-ou-privée)), puis **Re-run all jobs** |
+| `ImagePullBackOff` après « Visibilité de l'image inconnue » | ghcr.io n'a pas répondu à la vérification : image privée sans jeton passée quand même | Même correctif que ci-dessus |
 | « Chaîne de livraison à mettre à jour » (avertissement du check `homelab`) | Des fichiers de `.github/` sont une ancienne version de ceux du modèle | Sur une branche, lancer la commande de l'avertissement, relire `git diff`, ouvrir une PR ([usage](usage.md#mettre-à-jour-la-ci-pr-dependabot)) |
 | « version-kit inutile » (avertissement du check `homelab`) | `homelab.yml` d'avant le kit v1.11.0 : la version du kit est maintenant lue dans `uses:` | Retirer la ligne `version-kit` de `.github/workflows/homelab.yml` |
 | publier : « Prod sans cette version » | « fumée prod » relancée (Re-run) avant la fusion de la PR prod du run, ou prod changée depuis | Fusionner la PR prod du run : la fumée se relance seule |

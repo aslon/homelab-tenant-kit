@@ -6,7 +6,8 @@
 # Ce qu'un autre run vérifie n'est pas refait ici (relancer.sh, sur les faits et non sur le titre du commit) : dev
 # quand le run livrer de cette image est en cours ; prod quand un run publier a ouvert la PR de cette version (sa
 # fumée prod y est relancée, pour un seul graphe). Tout le reste est vérifié ici : PR « dev: » fusionnée à la main,
-# promouvoir sans version, run de plus de 30 jours, changement fait à la main.
+# promouvoir sans version, run de plus de 30 jours, changement fait à la main. Une fusion faite par GITHUB_TOKEN (PR
+# « dev: » de livrer sans GitHub App, ADR-063) ne déclenche pas ce workflow : livrer fait alors sa propre fumée.
 # Chaque vérification est un déploiement de l'environnement GitHub dev ou prod : page d'accueil du dépôt →
 # Deployments, la version active et l'historique de chaque environnement, avec le lien de l'app.
 name: fumee

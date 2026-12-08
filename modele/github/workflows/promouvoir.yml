@@ -2,7 +2,8 @@
 # Actions → promouvoir → Run workflow. Sans version : PR qui recopie dans deploy/hello/prod exactement l'image de
 # deploy/hello/dev sur main (même tag, même digest : jamais d'image reconstruite pour la prod). Avec une version
 # publiée (ex. v1.4.0) : PR qui remet en prod l'image de cette release (retour arrière). Fusionner cette PR = déployer
-# en prod ; le workflow fumee la vérifie. Identifiant : comme livrer.yml (GitHub App, sinon GITHUB_TOKEN sans CI).
+# en prod ; le workflow fumee la vérifie. Identifiant : comme livrer.yml (ADR-063 : GITHUB_TOKEN et approbation de la
+# CI de la PR par le job approuver ; repli : GitHub App).
 name: promouvoir
 on:
   workflow_dispatch:
@@ -27,6 +28,10 @@ jobs:
       packages: read # digest de l'image d'une version
     env:
       APP: hello
+    outputs:
+      url: ${{ steps.pr.outputs.url }}
+      sha: ${{ steps.pr.outputs.sha }}
+      avec_app: ${{ steps.app.outputs.token != '' }}
     steps:
       - name: Depuis main seulement
         if: github.ref != 'refs/heads/main'
@@ -39,7 +44,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Jeton de la GitHub App
+      - name: Jeton de la GitHub App (repli, si elle est posée)
         id: app
         if: vars.HOMELAB_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -49,16 +54,15 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: PR vers prod
+        id: pr
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
-          AVEC_APP: ${{ steps.app.outputs.token != '' }}
           DEPOT: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
           LECTURE: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          [ "$AVEC_APP" = true ] || echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN : GitHub n'y lance pas la CI du homelab. Fermez puis rouvrez la PR pour la lancer."
           if [ -z "$VERSION" ]; then
             .github/scripts/image.sh copier "deploy/$APP/dev/kustomization.yaml" "deploy/$APP/prod/kustomization.yaml"
             .github/scripts/pr.sh "$APP" prod "Promotion à la main de l'image de dev. Fusionner = déployer en prod (3 minutes environ), puis le workflow fumee vérifie la prod." >/dev/null
@@ -72,3 +76,25 @@ jobs:
             .github/scripts/image.sh fixer "deploy/$APP/prod/kustomization.yaml" "$nom" "$tag" "$digest"
             .github/scripts/pr.sh "$APP" prod "Retour à la version $VERSION, à la main. Fusionner = déployer en prod (3 minutes environ), puis le workflow fumee vérifie la prod." "($VERSION)" >/dev/null
           fi
+
+  approuver:
+    name: approbation de la CI de la PR
+    needs: promouvoir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # le script
+      pull-requests: read # la PR relue avant d'approuver
+      actions: write # approuver le run de CI de cette PR, et rien d'autre (seul job avec ce droit)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Approbation du run homelab.yml de la PR (sans GitHub App)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          AVEC_APP: ${{ needs.promouvoir.outputs.avec_app }}
+          URL: ${{ needs.promouvoir.outputs.url }}
+          SHA: ${{ needs.promouvoir.outputs.sha }}
+        run: .github/scripts/approuver.sh "$URL" "$SHA"

@@ -309,8 +309,10 @@ image, publique ou privée, ne contient de secret : les secrets arrivent au dém
 
 **Laquelle choisir.** Publique si votre code peut l'être (dépôt public, logiciel libre) : c'est le plus simple.
 Sinon, **privée** : c'est la cible pour tout code qui n'est pas public. Le workflow **livrer** du modèle avertit
-dans les deux cas : image publique (votre code est lisible), ou image privée sans jeton déclaré (le cluster ne
-pourra pas la télécharger).
+pour une image publique (votre code est lisible), et **s'arrête avant la PR dev** pour une image privée sans jeton
+déclaré (le cluster ne pourrait pas la télécharger) : dev garde sa version ; réglez l'image, puis relancez le run
+(**Re-run all jobs**). Si ghcr.io ne répond pas, la visibilité n'est pas vérifiée et la livraison continue, avec un
+avertissement.
 
 Image **privée** : la plateforme ne fournit pas de registre ; vous gardez le vôtre et donnez au cluster un
 identifiant en **lecture seule, limité à cette image** :
@@ -338,33 +340,40 @@ identifiant en **lecture seule, limité à cette image** :
    (classic) → Generate new token (classic)**, la seule case `read:packages`, une expiration (un an au plus). Notez la
    date : à l'expiration, plus aucun pod ne démarre (`ImagePullBackOff`). Les jetons *fine-grained* ne lisent pas
    ghcr.io.
-4. **Le Secret scellé**, une fois par environnement (le jeton est lu sans écho, il ne reste ni à l'écran ni dans
-   l'historique) :
+4. **Le Secret scellé**, à la racine du dépôt, une fois l'image construite par un premier run **livrer**
+   (`kubeseal` installé) :
 
    ```bash
-   read -rs JETON   # collez le jeton, puis Entrée
-   kubectl create secret docker-registry registre -n monprojet-hello \
-     --docker-server=ghcr.io --docker-username=<compte machine> --docker-password="$JETON" --dry-run=client -o yaml \
-     | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/registre.sealed.yaml
-   # puis la même commande avec sealing-prod.pem et deploy/hello/prod/registre.sealed.yaml
-   unset JETON
+   ./init.sh --registre <compte-machine>
    ```
 
-5. **Le déclarer** : `registre.sealed.yaml` dans `resources:` de `deploy/hello/dev/kustomization.yaml` **et** de
-   `prod/kustomization.yaml`.
-6. **Le nommer dans le pod**, dans `deploy/hello/base/app.yaml` (les deux environnements ont leur Secret
-   `registre`), sous `spec.template.spec` du Deployment :
+   Il demande le jeton (rien ne s'affiche, il ne reste ni à l'écran ni dans l'historique) et sa date d'expiration,
+   puis :
+   - écrit `deploy/hello/dev/registre.sealed.yaml` et `deploy/hello/prod/registre.sealed.yaml`, scellés avec les
+     certificats de `.github/homelab/`, la date d'expiration en tête ;
+   - déclare `registre.sealed.yaml` dans `resources:` des deux `kustomization.yaml` ;
+   - **le nomme dans le pod** : `imagePullSecrets` dans `deploy/hello/base/app.yaml`.
 
-   ```yaml
-       spec:
-         imagePullSecrets:
-           - name: registre
-   ```
+   Le jeton ne passe ni en argument d'une commande ni dans un fichier.
+5. **Relisez `git diff`**, puis branche, PR, fusion ; relancez le run **livrer** arrêté (**Re-run all jobs**).
+
+**Autre registre** (`quay.io`, `docker.io`) : le même Secret `registre`, à la main, une fois par environnement,
+puis les mêmes déclarations (`resources:` des deux environnements, `imagePullSecrets` dans `base/app.yaml`) :
+
+```bash
+read -rs JETON   # collez le jeton, puis Entrée
+kubectl create secret docker-registry registre -n monprojet-hello \
+  --docker-server=quay.io --docker-username=<compte robot> --docker-password="$JETON" --dry-run=client -o yaml \
+  | kubeseal --cert .github/homelab/sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/registre.sealed.yaml
+# puis la même commande avec .github/homelab/sealing-prod.pem et deploy/hello/prod/registre.sealed.yaml
+unset JETON
+```
 
 Un autre projet ne peut pas lancer votre image, même déjà présente
 sur le serveur : le serveur ne réutilise une image privée en cache que pour un pod qui présente vos identifiants, et
-la redemande sinon au registre, qui refuse. Changer de jeton (rotation, expiration) : rescellez, fusionnez ; l'image
-est retirée une fois avec le nouveau jeton.
+la redemande sinon au registre, qui refuse. Changer de jeton (rotation, expiration) : relancez
+`./init.sh --registre <compte-machine>` (seuls les deux fichiers scellés changent), fusionnez ; l'image est retirée
+une fois avec le nouveau jeton.
 
 ## Préparer son application
 
@@ -457,8 +466,8 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **livrer** (`.github/workflows/livrer.yml`), à chaque push sur `main` qui touche `app/`, la livraison en dev :
   **tests** (de l'app, sur le code fusionné) ; **build** (image `linux/amd64` poussée sur `ghcr.io/<compte en
   minuscules>/<app>:sha-<12 premiers caractères du commit>`) ; **dev** (PR qui écrit ce tag et son digest dans
-  `deploy/<app>/dev/kustomization.yaml`, fusionnée par le workflow dès que ses checks sont verts : déploiement continu
-  en dev) ; **fumée dev** (`/health` répond `ok <tag>` ; réussie, elle pose le statut « dev » vert sur le commit, la
+  `deploy/<app>/dev/kustomization.yaml`) ; **approbation** (la CI de cette PR, voir plus bas) ; **fusion** (par le
+  workflow, dès que ses checks sont verts : déploiement continu en dev) ; **fumée dev** (`/health` répond `ok <tag>` ; réussie, elle pose le statut « dev » vert sur le commit, la
   preuve que **publier** lira) ; **version proposée** (le brouillon de release, ci-dessous).
   Run vert = dev livrée et vérifiée, rien d'autre. Une étape rouge arrête le pipeline : aucune version proposée.
   **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : aucune version non plus,
@@ -506,14 +515,15 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **promouvoir** (`.github/workflows/promouvoir.yml`), lancé à la main (Actions → Run workflow), hors release : sans
   version, la PR « prod: » de ce qui est en dev ; avec une version publiée (`v1.4.0`), la PR qui remet son image en
   prod (**retour arrière**). Fusionner cette PR déploie en prod ; **fumee** la vérifie.
-- Tous ouvrent leurs PR avec une **GitHub App** du projet (variable `HOMELAB_APP_CLIENT_ID`, secret
-  `HOMELAB_APP_PRIVATE_KEY`) : GitHub ne lance aucune CI sur une PR ouverte par le jeton par défaut des workflows, et
-  le check `homelab / verifier` ne tournerait pas, et **livrer** ne pourrait pas fusionner la PR dev. Sans App (et
-  avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions → General**), la
-  PR « dev: » s'ouvre quand même et le pipeline s'arrête là : fermez-la puis rouvrez-la pour lancer la CI,
-  fusionnez-la : **fumee** vérifie alors dev. Aucune version n'est proposée et une release publiée est refusée
-  (sans le statut « dev » posé par **livrer**) : la prod passe seulement par **promouvoir** (fermez et rouvrez aussi
-  sa PR).
+- **Qui ouvre les PR de livraison** : le jeton par défaut des workflows (`GITHUB_TOKEN`). GitHub met alors la CI de
+  la PR (le check `homelab / verifier`) **en attente d'approbation**. Le job **approuver**, seul à porter
+  `actions: write`, approuve ce run-là et aucun autre (`.github/scripts/approuver.sh`) : même commit, même branche,
+  workflow `homelab.yml`, ouvert par le bot des workflows, venu de votre dépôt. Puis **livrer** fusionne la PR « dev: »
+  sur ce même commit ; la PR « prod: » reste à fusionner par vous. Réglage du dépôt requis : **Settings → Actions →
+  General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** (README du modèle,
+  étape 1). Une fusion faite par le workflow ne relance pas **fumee** : **livrer** vérifie dev lui-même. Cette
+  approbation par le workflow n'est pas décrite par la doc GitHub : si GitHub la ferme, les livraisons s'arrêtent
+  à « Approbation refusée par GitHub », et le repli est une GitHub App ([ci-dessous](#livrer-avec-une-github-app)).
 - Une nouvelle PR « dev: … » ferme les PR « dev: … » encore ouvertes (commentaire « Remplacée par … ») : une
   ancienne PR fusionnée après la nouvelle ramènerait une ancienne image. Même chose pour « prod: … ».
 - **Dépendances de l'app** : épinglez-les dans un fichier de verrouillage (`requirements.txt` avec versions exactes,
@@ -550,11 +560,13 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   forgeables, ne vous y fiez pas.
 - La première image poussée est **privée** sur ghcr.io : passez-la en publique si votre code peut l'être, sinon
   gardez-la privée avec un jeton scellé ([image publique ou privée](#image-publique-ou-privée)). **livrer**
-  avertit si l'image est publique, ou privée sans `imagePullSecrets` dans `deploy/<app>/`.
+  avertit si l'image est publique, et s'arrête avant la PR dev si elle est privée sans `imagePullSecrets` dans
+  `deploy/<app>/`.
 
 Mettre le code dans le dépôt de déploiement est une **simplification pour la prise en main**. La cible, ce sont
 [deux dépôts](#deux-dépôts-deux-rôles) : `app/`, son `Dockerfile` et `livrer.yml` vont dans le dépôt de code ;
-la GitHub App est installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
+il faut alors une [GitHub App](#livrer-avec-une-github-app) (le `GITHUB_TOKEN` du dépôt de code n'écrit pas dans le
+dépôt de déploiement), installée sur les deux dépôts, et l'étape du jeton nomme le dépôt de déploiement
 (`repositories: <projet>-deploy` dans `actions/create-github-app-token`). `livrer.yml` est alors à adapter : checkout
 du dépôt de déploiement (avec le jeton de l'App), `GH_REPO=<propriétaire>/<projet>-deploy` pour `gh`, jeton de l'App
 aussi pour lire les checks (`GH_TOKEN_LECTURE` : le `GITHUB_TOKEN` du dépôt de code ne voit pas ceux de l'autre
@@ -563,6 +575,29 @@ tourne **livrer** et son brouillon) : `publier.yml` et `verifier-version.sh` y v
 dépôt de déploiement, comme **livrer** pour dev (à adapter : runs de **livrer** et image lus dans le dépôt de code,
 `deploy/` dans le checkout du dépôt de déploiement). `promouvoir.yml`, `fumee.yml` et leurs scripts restent dans le
 dépôt de déploiement.
+
+### Livrer avec une GitHub App
+
+Le repli, si l'approbation par le workflow ne marche plus (« Approbation refusée par GitHub », « Aucun run à
+approuver » malgré le réglage du dépôt), et la voie à deux dépôts. Avec une GitHub App, les PR de livraison
+lancent leur CI d'elles-mêmes : le job **approuver** n'a rien à faire. Les workflows prennent ce chemin dès que la
+variable `HOMELAB_APP_CLIENT_ID` existe.
+
+1. **Settings → Developer settings → GitHub Apps → New GitHub App**, sur le compte ou l'organisation qui possède le
+   dépôt : nom `<projet>-livraison` (unique sur GitHub, ajoutez un suffixe si besoin), Homepage URL = l'adresse du
+   dépôt, **Webhook : décochez « Active »**. Permissions du dépôt : **Contents** et **Pull requests** en « Read and
+   write », rien d'autre. « Only on this account ». Créez.
+2. Notez le **Client ID** (`Iv23…`, page General), puis **Credentials → Key pairs → New key** : le fichier
+   `<projet>-livraison.<date>.private-key.pem` se télécharge **une seule fois**. Perdu ? Créez-en une autre et
+   supprimez l'ancienne.
+3. **Install App** → votre compte ou organisation → **Install** → « Only select repositories » → ce dépôt. Sans
+   installation, **livrer** échoue à l'étape « Jeton de la GitHub App » avec `Not Found`.
+4. Dans le dépôt, **Settings → Secrets and variables → Actions** : variable `HOMELAB_APP_CLIENT_ID` (le Client ID),
+   secret `HOMELAB_APP_PRIVATE_KEY` (tout le contenu du `.pem`), par exemple
+   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<projet>-livraison.<date>.private-key.pem`. Puis supprimez
+   le `.pem`.
+
+Pour revenir à l'approbation : supprimez la variable `HOMELAB_APP_CLIENT_ID` (et l'App si plus rien ne s'en sert).
 
 ## Livrer une version
 
@@ -599,7 +634,12 @@ vérifie pas. **Settings → Rules → Rulesets**, une règle sur `main` (au cli
   la liste qu'après avoir tourné une fois) ;
 - ni suppression ni force-push.
 
-Les règles ne s'appliquent que sur un dépôt public, ou privé sur un plan GitHub payant. Pour vérifier :
+Ce check est **une aide, pas une barrière** : un workflow de votre dépôt pourrait le poser lui-même. Ne posez jamais
+de statut ni de check nommé `homelab / verifier` (API statuses ou checks) ; les clusters refusent de toute façon ce
+qui sort des règles. Une approbation obligatoire sur `main` ne protège pas non plus contre vos propres workflows.
+
+Les règles ne s'appliquent que sur un dépôt public, ou privé sur un plan GitHub payant (GitHub Pro suffit) : sur un
+dépôt privé d'un compte gratuit, GitHub refuse même de les enregistrer (erreur 403, « Upgrade to GitHub Pro »). Pour vérifier :
 `gh api repos/<propriétaire>/<dépôt>/rules/branches/main` ; une liste vide, `[]`, veut dire aucune règle.
 
 ### Changer la structure : `base/`
@@ -764,17 +804,18 @@ Un refus (`Forbidden`) cite votre identité, `oidc:<login GitHub>` : si ce n'est
 
 ## Secrets
 
-Jamais de `Secret` en clair dans le dépôt : chiffrez-le avec le certificat du cluster visé (`sealing-dev.pem`,
-`sealing-prod.pem`, remis par l'admin ; installez `kubeseal`). Un SealedSecret ne se déchiffre que dans **son**
+Jamais de `Secret` en clair dans le dépôt : chiffrez-le avec le certificat du cluster visé
+(`.github/homelab/sealing-dev.pem`, `.github/homelab/sealing-prod.pem`, dans votre dépôt et tenus à jour avec la
+chaîne de livraison ; installez `kubeseal`). Un SealedSecret ne se déchiffre que dans **son**
 cluster, **son** namespace et sous **son** nom.
 
 ```bash
 kubectl create secret generic hello-cle -n monprojet-hello \
   --from-literal=API_KEY='…' --dry-run=client -o yaml \
-  | kubeseal --cert sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/hello-cle.sealed.yaml
+  | kubeseal --cert .github/homelab/sealing-dev.pem --scope strict --format yaml > deploy/hello/dev/hello-cle.sealed.yaml
 ```
 
-Ajoutez le fichier aux `resources` de `deploy/hello/dev/kustomization.yaml`, et refaites-le avec `sealing-prod.pem`
+Ajoutez le fichier aux `resources` de `deploy/hello/dev/kustomization.yaml`, et refaites-le avec `.github/homelab/sealing-prod.pem`
 pour `prod/` (valeur de prod, autre fichier). Le Secret apparaît sous le même nom, `hello-cle`, lisible par vos pods
 (`envFrom`, `secretKeyRef` ou volume). Commande lancée hors de toute connexion au cluster : `kubeseal --cert` n'en
 a pas besoin.
