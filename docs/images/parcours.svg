@@ -30,26 +30,26 @@
   <rect class="carte" x="24" y="22" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="54" r="14"/><text class="chiffre" x="56" y="59">1</text>
   <rect class="vous" x="84" y="42" width="130" height="24" rx="12"/><text class="badge" x="149" y="59">Vous</text>
-  <text class="titre" x="232" y="49">Demandez l'accès à l'admin</text>
-  <text class="sous" x="232" y="71">Nom du projet, comptes GitHub des membres</text>
+  <text class="titre" x="232" y="49">Créez votre dépôt depuis le modèle</text>
+  <text class="sous" x="232" y="71">gh repo create … --template, puis ./init.sh &lt;projet&gt; --gh</text>
 
   <rect class="carte" x="24" y="104" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="136" r="14"/><text class="chiffre" x="56" y="141">2</text>
   <rect class="vous" x="84" y="124" width="130" height="24" rx="12"/><text class="badge" x="149" y="141">Vous</text>
-  <text class="titre" x="232" y="131">Créez votre dépôt depuis le modèle</text>
-  <text class="sous" x="232" y="153">« Use this template », puis donnez son adresse à l'admin</text>
+  <text class="titre" x="232" y="131">Demandez l'accès à l'admin</text>
+  <text class="sous" x="232" y="153">Nom du projet, adresse exacte du dépôt, comptes GitHub des membres</text>
 
   <rect class="carte" x="24" y="186" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="218" r="14"/><text class="chiffre" x="56" y="223">3</text>
   <rect class="admin" x="84" y="206" width="130" height="24" rx="12"/><text class="badge" x="149" y="223">L'admin</text>
   <text class="titre" x="232" y="213">Déclare votre projet</text>
-  <text class="sous" x="232" y="235">Et vous remet de quoi vous brancher (clés, noms d'hôtes)</text>
+  <text class="sous" x="232" y="235">Et vous remet le fichier de clés et vos adresses</text>
 
   <rect class="carte" x="24" y="268" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="300" r="14"/><text class="chiffre" x="56" y="305">4</text>
   <rect class="vous" x="84" y="288" width="130" height="24" rx="12"/><text class="badge" x="149" y="305">Vous</text>
-  <text class="titre" x="232" y="295">Première pull request</text>
-  <text class="sous" x="232" y="317">Suivez le tutoriel : votre app en ligne en dev</text>
+  <text class="titre" x="232" y="295">Collez les clés, fusionnez la première PR</text>
+  <text class="sous" x="232" y="317">./init.sh &lt;projet&gt; --gh --cles &lt;fichier&gt; : votre app en ligne en dev</text>
 
   <rect class="carte" x="24" y="350" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="382" r="14"/><text class="chiffre" x="56" y="387">5</text>

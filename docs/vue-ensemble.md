@@ -89,17 +89,22 @@ configuré) : l'[usage courant](usage.md#vos-données) explique comment le prot�
 ## 5. Comment commencer
 
 **Pour commencer**, il vous faut seulement : savoir utiliser git et GitHub (branches, pull requests), savoir
-construire une image Docker, et un compte GitHub par membre. Le modèle fournit une app d'exemple prête à déployer :
-vous n'écrivez aucun fichier Kubernetes pour votre premier déploiement.
+construire une image Docker, et un compte GitHub par membre. Conseillé : [`gh`](https://cli.github.com) (GitHub CLI),
+qui crée et règle votre dépôt en une commande. Le modèle fournit une app d'exemple prête à déployer : vous n'écrivez
+aucun fichier Kubernetes pour votre premier déploiement.
 
-**Selon vos besoins, plus tard** : les bases de Kubernetes pour adapter l'exemple à votre app, `kubeseal` pour les
-secrets, `kubectl` pour lire l'état de vos apps en dev. Chaque outil est présenté au moment où il sert.
+**Selon vos besoins, plus tard** : les bases de Kubernetes pour adapter l'exemple à votre app, `kubeseal` pour une
+image privée et pour les secrets, `kubectl` pour lire l'état de vos apps en dev. Chaque outil est présenté au moment
+où il sert.
 
-<p align="center"><img src="images/parcours.svg" alt="1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle. 3. L'admin : déclare votre projet. 4. Vous : première pull request, votre app en dev. 5. Vous : la prod, quand vous êtes prêts." width="760"></p>
+<p align="center"><img src="images/parcours.svg" alt="1. Vous : créez votre dépôt depuis le modèle. 2. Vous : demandez l'accès à l'admin, avec l'adresse du dépôt. 3. L'admin : déclare votre projet et vous remet le fichier de clés. 4. Vous : collez les clés, fusionnez la première pull request, votre app en dev. 5. Vous : la prod, quand vous êtes prêts." width="760"></p>
 
-Le [modèle](https://github.com/aslon/homelab-tenant-template) se trouve sur GitHub ; à l'étape 1, l'admin a besoin du nom de votre projet, des comptes GitHub des membres et de l'adresse de votre futur dépôt (le formulaire est dans le README du modèle).
+Créez d'abord votre dépôt à partir du [modèle](https://github.com/aslon/homelab-tenant-template), puis envoyez votre
+demande à l'admin : le nom de votre projet, l'adresse exacte du dépôt et les comptes GitHub des membres (le formulaire
+est dans le README du modèle).
 
-**Prochaine action** : l'étape 1, puis le [tutoriel du modèle](https://github.com/aslon/homelab-tenant-template#readme).
+**Prochaine action** : le [tutoriel du modèle](https://github.com/aslon/homelab-tenant-template#readme), qui suit cet
+ordre.
 
 ## Glossaire
 
@@ -122,7 +127,7 @@ Les mots du guide, en une phrase chacun.
 | Fumée | La vérification faite après un déploiement : l'adresse `/health` de l'app doit répondre avec la version attendue. |
 | Version (release) | Un numéro (`v1.4.1`) posé sur un état du code qui a tourné en dev. La publier propose la mise en prod. |
 | PR « dev: », PR « prod: » | Les PR ouvertes par les workflows pour changer l'image d'un environnement. |
-| GitHub App | L'identité technique de votre projet, qui ouvre ces PR de livraison. |
+| GitHub App | Facultative. Une identité technique qui ouvre les PR de livraison à la place des workflows : en repli si un run **livrer** le demande, ou si votre code vit dans un autre dépôt. |
 | Clé de déploiement | Le droit de lecture donné au homelab sur votre dépôt. |
 | Access | Cloudflare Access, le portier devant chaque adresse privée : il vérifie qui vous êtes avant de laisser passer. |
 | Authentik | Le service d'identité du homelab : il vous connecte par votre compte GitHub et demande un second facteur. |

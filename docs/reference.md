@@ -51,14 +51,16 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 
 ## Remis par l'admin
 
+- Le nom de votre projet (celui de son app) et ses noms d'hôtes.
+- Un fichier `cles-<projet>.pub` : deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur
+  votre dépôt de déploiement. `./init.sh <projet> --gh --cles <fichier>` les affiche avec l'adresse où les coller, puis
+  vérifie qu'elles sont posées en lecture seule. À la main : Settings → Deploy keys → Add deploy key, sans cocher
+  « Allow write access ».
+- `homelab-dev-<projet>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
+
 Les deux certificats publics de scellement ne sont plus remis : ils sont dans le dépôt, `.github/homelab/sealing-dev.pem`
 et `.github/homelab/sealing-prod.pem`, et dans le kit (`certs/`). Un changement de certificat arrive avec la chaîne de
 livraison (avertissement « Chaîne de livraison à mettre à jour »).
-
-- Le nom de votre projet (celui de son app) et ses noms d'hôtes.
-- Deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur votre dépôt de déploiement
-  (GitHub : Settings → Deploy keys → Add deploy key, sans cocher « Allow write access »).
-- `homelab-dev-<projet>.yaml`, pour `kubectl` en lecture sur dev (sans secret ; à utiliser si vous le souhaitez).
 
 ## Dépannage
 

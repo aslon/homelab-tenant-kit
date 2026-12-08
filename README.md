@@ -14,8 +14,8 @@ verdict à l'admin.
 
 - **[Vue d'ensemble](docs/vue-ensemble.md)**, à lire en premier : à quoi sert le homelab, dev et prod, la
   sécurité, vos données, les prérequis et le parcours d'arrivée.
-- **Tutoriel** : le [modèle de dépôt](https://github.com/aslon/homelab-tenant-template) (« Use this template »,
-  `init.sh`, première PR) ; la CI y est déjà branchée.
+- **Tutoriel** : le [modèle de dépôt](https://github.com/aslon/homelab-tenant-template) (`gh repo create … --template`,
+  `./init.sh <projet> --gh`, première PR) ; la CI y est déjà branchée.
 - **[Usage courant](docs/usage.md)** : fonctionnement, livrer une version, livraison automatique (livrer, publier,
   promouvoir, fumee, Releases, Deployments), passer en prod, accès, `kubectl` sur dev, secrets.
 - **[Référence](docs/reference.md)** : règles et messages de refus, quotas, réseau, dépannage, limites.
