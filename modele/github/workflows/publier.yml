@@ -127,7 +127,7 @@ jobs:
           .github/scripts/resume.sh "Mise en prod de $APP $VERSION" \
             "PR prod|$pr" \
             "Version|$VERSION, notes : $NOTES" \
-            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
+            "Fumée dev|vérifiée, https://$APP.alson-dev.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
             "Fumée prod|$fp" \
             "Image|$IMAGE"
 
@@ -213,6 +213,6 @@ jobs:
           .github/scripts/resume.sh "Mise en prod de $APP $VERSION" \
             "PR prod|$pr" \
             "Version|$VERSION, notes : $NOTES" \
-            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
+            "Fumée dev|vérifiée, https://$APP.alson-dev.fr (run livrer https://github.com/$DEPOT/actions/runs/$RUN_DEV)" \
             "Fumée prod|vérifiée, https://$APP.alson-lab.fr" \
             "Image|$IMAGE"

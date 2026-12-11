@@ -61,7 +61,7 @@ jobs:
     name: fumee ${{ matrix.cible.app }}/${{ matrix.cible.env }}
     environment:
       name: ${{ matrix.cible.env }}
-      url: ${{ matrix.cible.env == 'dev' && format('https://{0}-dev.alson-lab.fr', matrix.cible.app) || format('https://{0}.alson-lab.fr', matrix.cible.app) }}
+      url: ${{ matrix.cible.env == 'dev' && format('https://{0}.alson-dev.fr', matrix.cible.app) || format('https://{0}.alson-lab.fr', matrix.cible.app) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

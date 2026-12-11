@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" width="760" height="330" role="img" aria-labelledby="t d">
   <title id="t">Un dossier par environnement</title>
-  <desc id="d">Dans le dépôt de déploiement, branche main : deploy/hello/base est commun et part dans les deux clusters ; deploy/hello/dev est lu par le cluster dev (hello-dev.alson-lab.fr) ; deploy/hello/prod est lu par le cluster prod (hello.alson-lab.fr).</desc>
+  <desc id="d">Dans le dépôt de déploiement, branche main : deploy/hello/base est commun et part dans les deux clusters ; deploy/hello/dev est lu par le cluster dev (hello.alson-dev.fr) ; deploy/hello/prod est lu par le cluster prod (hello.alson-lab.fr).</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -41,7 +41,7 @@
 
   <rect class="dev" x="460" y="138" width="276" height="64" rx="10"/>
   <text class="titre" x="598" y="165">Cluster dev</text>
-  <text class="sous" x="598" y="187">hello-dev.alson-lab.fr</text>
+  <text class="sous" x="598" y="187">hello.alson-dev.fr</text>
 
   <rect class="prod" x="460" y="226" width="276" height="64" rx="10"/>
   <text class="titre" x="598" y="253">Cluster prod</text>

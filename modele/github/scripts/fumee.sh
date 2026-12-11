@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Test de fumée après déploiement : pour chaque app et environnement touchés entre deux commits de main (ou tous avec
-# « tout »), attend que https://<app>[-dev].alson-lab.fr/health réponde « ok <tag> », le tag de
-# deploy/<app>/<env>/kustomization.yaml, pendant FUMEE_DELAI secondes au plus (360). Un changement de base/ vaut pour
-# les deux environnements.
+# « tout »), attend que /health réponde « ok <tag> » (https://<app>.alson-dev.fr en dev, https://<app>.alson-lab.fr en
+# prod), le tag de deploy/<app>/<env>/kustomization.yaml, pendant FUMEE_DELAI secondes au plus (360). Un changement de
+# base/ vaut pour les deux environnements.
 #   - réponse attendue : réussite ;
-#   - redirection vers Access : chemin non ouvert (smoke: true absent de votre déclaration, ou app protégée en prod),
+#   - redirection vers Access : chemin non ouvert (app protégée par Access en prod ; anormal en dev),
 #     test sauté sans échec, avec une notice ;
 #   - autre réponse jusqu'au délai (ancienne version, 404, 502) : échec, avec la dernière réponse.
 # Usage : fumee.sh <commit avant> <commit après> | fumee.sh tout | fumee.sh app <app> <env> (livrer.yml)
@@ -18,7 +18,7 @@ set -- "${args[@]}"
 
 url() { # url <app> <env>
   if [ -n "${FUMEE_URL:-}" ]; then local u="${FUMEE_URL//%a/$1}"; echo "${u//%e/$2}"
-  elif [ "$2" = dev ]; then echo "https://$1-dev.alson-lab.fr/health"
+  elif [ "$2" = dev ]; then echo "https://$1.alson-dev.fr/health"
   else echo "https://$1.alson-lab.fr/health"; fi
 }
 tag() { sed -nE 's/^ +newTag: *([^ #]+).*/\1/p' "deploy/$1/$2/kustomization.yaml" 2>/dev/null | head -1; }
@@ -51,7 +51,7 @@ while read -r app env; do
     corps="$(head -c 200 "$corpsf" 2>/dev/null | tr -d '\r' | head -1)"
     case "$r" in
       30[12378]\ *cloudflareaccess.com*)
-        echo "::notice title=Test de fumée sauté ($app/$env)::$u demande une connexion Access : chemin de santé non ouvert (smoke: true absent, ou app protégée). Rien à vérifier."
+        echo "::notice title=Test de fumée sauté ($app/$env)::$u demande une connexion Access : chemin de santé non ouvert (app protégée par Access ; en dev, prévenez l'admin). Rien à vérifier."
         continue 2 ;;
       200\ *) [ "$corps" = "$attendu" ] && { echo "OK $app/$env : « $corps »"; continue 2; } ;;
     esac

@@ -46,7 +46,7 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 - Argo CD lit `deploy/<app>/dev/` et `deploy/<app>/prod/` sur `main`, et rien d'autre.
 - Kustomize est le format éprouvé (celui du modèle) ; un dossier de YAML bruts marche aussi. Rendu sans helm, sans
   exec ni plugins.
-- Namespace : `<projet>-<app>`, le même dans les deux clusters. Noms d'hôtes : `<app>-dev.alson-lab.fr` en dev,
+- Namespace : `<projet>-<app>`, le même dans les deux clusters. Noms d'hôtes : `<app>.alson-dev.fr` en dev,
   `<app>.alson-lab.fr` en prod, attribués par l'admin.
 
 ## Remis par l'admin
@@ -78,8 +78,7 @@ livraison (avertissement « Chaîne de livraison à mettre à jour »).
 | Pod en `CrashLoopBackOff` | L'app elle-même (port < 1024, écriture dans un dossier en lecture seule, root, appel système refusé par gVisor) | Image « unprivileged », port > 1024 |
 | Pod redémarré avec `OOMKilled` pendant une grosse écriture (import, envoi de fichiers, archive), alors que l'app consomme peu | Sous gVisor, le cache d'écriture compte dans la mémoire du pod : il dépasse la limite avant d'être écrit sur le disque | Relever `limits.memory` (quelques centaines de Mi pour une base ou un import) ; écrire par morceaux en forçant l'écriture sur disque (`fsync`) |
 | Écriture refusée : `No space left on device` | Volume plein : sa taille demandée est une limite dure | Faire de la place, ou un volume plus grand (un volume ne s'agrandit pas : copier les données dans un nouveau) |
-| 404 sur l'hôte | Hôte de l'Ingress différent de celui attribué, ou exposition pas encore faite par l'admin | Vérifier `host:` ; demander à l'admin |
-| `Could not resolve host` sur `<app>-dev.alson-lab.fr`, alors que l'Application est Healthy | Exposition (DNS, tunnel, Access) pas encore faite par l'admin : elle suit la déclaration de votre projet | Attendre son message ; en attendant, vérifier l'app depuis le pod ([sans navigateur](usage.md#vérifier-sans-navigateur)) |
+| 404 sur l'hôte (`404 page not found`) | Hôte de l'Ingress différent de celui attribué, app pas encore déployée, ou, en prod, exposition pas encore faite par l'admin | Vérifier `host:` et l'état de l'Application dans Argo CD ; en prod, demander à l'admin |
 | 403 CSRF à la connexion à un formulaire (admin Django, etc.) | L'app voit du HTTP alors que le navigateur est en HTTPS (TLS terminé par Cloudflare) | Déclarer l'origine `https://<hôte>` de confiance ([app avec état](usage.md#exemple--une-app-avec-une-base-sqlite)) |
 | `kubectl` : `bind: address already in use` | Port local du tunnel déjà pris | Un autre port, dans `cloudflared` et dans `server:` |
 | livrer : `Not Found` à l'étape « Jeton de la GitHub App » | Repli GitHub App : variable `HOMELAB_APP_CLIENT_ID` posée, App non installée sur le dépôt | **Install App** → ce dépôt ([livrer avec une GitHub App](usage.md#livrer-avec-une-github-app)) ; ou supprimer la variable pour revenir à l'approbation |
@@ -90,8 +89,8 @@ livraison (avertissement « Chaîne de livraison à mettre à jour »).
 | livrer : « Aucun check sur la PR » | CI du homelab pas lancée sur la PR « dev: » en 3 min : workflow `homelab` désactivé, run non approuvé, ou Actions saturé | Activer le workflow `homelab` (onglet Actions), puis **Re-run** de livrer |
 | livrer : « Check en échec » | Un check rouge sur la PR « dev: » (le homelab refuse `deploy/`) ; la PR reste ouverte, rien n'est déployé | Lire le check, corriger `deploy/` ou `app/` : la livraison suivante remplace la PR |
 | livrer : « Fusion impossible » | Approbation obligatoire ou « Require branches to be up to date » dans le ruleset de `main`, squash désactivé (**livrer** fusionne la PR « dev: » en squash), conflit, ou commit ajouté sur la branche depuis la vérification | Retirer ces règles ([usage](usage.md#protéger-main)), cocher **Settings → General → Allow squash merging** ; sinon résoudre le conflit |
-| livrer : « Version non proposée » | `/health` de dev derrière Access (`smoke: true` absent) : dev non vérifiable | Demander `smoke: true` à l'admin (posé d'office pour un projet qui part du modèle) ; en attendant, vérifier dev, puis **Actions → promouvoir** |
-| « Test de fumée sauté » | `/health` derrière Access : dev sans `smoke: true`, ou app de prod `access: true` | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, demander `smoke: true` |
+| livrer : « Version non proposée » | `/health` de dev demande une connexion Access : dev non vérifiable. Anormal, ce chemin est ouvert en dev | Prévenir l'admin ; en attendant, vérifier dev, puis **Actions → promouvoir** |
+| « Test de fumée sauté » | `/health` derrière Access : app de prod `access: true` (en dev, anormal) | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, prévenir l'admin |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
 | `init.sh --gh` : « … n'en est pas admin » | `gh` connecté sur un autre compte que le propriétaire du dépôt | `gh auth status`, `gh auth switch` (ou `gh auth login`), puis relancer |
 | `init.sh --gh` : « gh auth refresh -s workflow » ou « gh auth setup-git » | `origin` en https : `gh` sans le droit de pousser `.github/workflows/`, ou git ne passe pas par `gh` | La commande affichée, puis relancer |
@@ -107,7 +106,7 @@ livraison (avertissement « Chaîne de livraison à mettre à jour »).
 | « Chaîne de livraison à mettre à jour » (avertissement du check `homelab`) | Des fichiers de `.github/` sont une ancienne version de ceux du modèle | Sur une branche, lancer la commande de l'avertissement, relire `git diff`, ouvrir une PR ([usage](usage.md#mettre-à-jour-la-ci-pr-dependabot)) |
 | « version-kit inutile » (avertissement du check `homelab`) | `homelab.yml` d'avant le kit v1.11.0 : la version du kit est maintenant lue dans `uses:` | Retirer la ligne `version-kit` de `.github/workflows/homelab.yml` |
 | publier : « Prod sans cette version » | « fumée prod » relancée (Re-run) avant la fusion de la PR prod du run, ou prod changée depuis | Fusionner la PR prod du run : la fumée se relance seule |
-| publier : « Version vX.Y.Z refusée » (release redevenue brouillon) | Numéro hors `vX.Y.Z`, commit sans image, pas la version qui tourne en dev, ou pas de statut « dev » vert (fumée de dev en échec, ou sautée sans `smoke: true`) | Publier le brouillon tenu par **livrer** (sa cible est le commit vérifié en dev), après une livraison verte |
+| publier : « Version vX.Y.Z refusée » (release redevenue brouillon) | Numéro hors `vX.Y.Z`, commit sans image, pas la version qui tourne en dev, ou pas de statut « dev » vert (fumée de dev en échec ou sautée) | Publier le brouillon tenu par **livrer** (sa cible est le commit vérifié en dev), après une livraison verte |
 | publier : « Vérification de vX.Y.Z impossible » | GitHub ou le registre n'ont pas répondu ; rien n'est défait, la release reste publiée sans PR prod | **Re-run all jobs** sur le run publier |
 | livrer ou promouvoir : « … se lance depuis main » | Workflow lancé à la main depuis une autre branche | Fusionner la PR, puis **Run workflow** sur `main` |
 | livrer : « Commit plus ancien que dev » | Vieux run relancé : dev a déjà une version plus récente | Rien à faire ; pour revenir en arrière, `git revert` sur `main` |

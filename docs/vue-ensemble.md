@@ -34,7 +34,7 @@ et les accès privés sont protégés par une authentification.
 | | Dev | Prod |
 |---|---|---|
 | Rôle | Essayer, valider une version | Servir vos utilisateurs |
-| Adresse | `https://<app>-dev.alson-lab.fr` | `https://<app>.alson-lab.fr` |
+| Adresse | `https://<app>.alson-dev.fr` | `https://<app>.alson-lab.fr` |
 | Qui voit l'app | Vos membres seulement | Tout Internet (ou vos membres, sur demande) |
 
 Les deux environnements sont identiques et appliquent les mêmes règles. Une version passe de dev à prod **par une
@@ -47,7 +47,7 @@ chaque cluster n'en lit que son dossier :
 ```text
 deploy/<app>/
 ├── base/    lu par dev et par prod (ce qui est commun)
-├── dev/     lu par le cluster dev seulement    → https://<app>-dev.alson-lab.fr
+├── dev/     lu par le cluster dev seulement    → https://<app>.alson-dev.fr
 └── prod/    lu par le cluster prod seulement   → https://<app>.alson-lab.fr
 ```
 
@@ -80,7 +80,7 @@ Votre code arrive en production sans relecture de l'admin. Ce sont les règles d
 |---|---|
 | L'isolation entre projets | La relecture de ce que vous fusionnez : une fusion part en production |
 | Le refus de ce qui sort des règles | La protection de votre branche `main` (PR et check obligatoires) |
-| L'accès réservé aux membres déclarés | L'authentification de votre app en prod, ouverte à Internet |
+| L'accès réservé aux personnes admises | L'authentification de votre app en prod, ouverte à Internet |
 | Le chiffrement des secrets | **La sauvegarde de vos données** |
 
 Sur cette plateforme, un volume retiré de votre dépôt est supprimé avec ses données (c'est le comportement

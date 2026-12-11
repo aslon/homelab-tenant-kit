@@ -356,9 +356,9 @@ spec:
         resources:
           - ingresses
   validations:
-    - expression: variables.rules.all(r, has(r.host) && r.host.matches('^[a-z0-9-]+\\.alson-lab\\.fr$'))
-      message: L'hôte doit être de la forme <app>.alson-lab.fr ou <app>-dev.alson-lab.fr, sans wildcard (ADR-012).
-    - expression: variables.rules.all(r, !has(r.host) || !r.host.matches('^(argocd|auth|kube|nas|vpn)(-dev)?\\.alson-lab\\.fr$'))
+    - expression: variables.rules.all(r, has(r.host) && r.host.matches('^[a-z0-9-]+\\.alson-(lab|dev)\\.fr$'))
+      message: L'hôte doit être de la forme <app>.alson-lab.fr, <app>-dev.alson-lab.fr ou <app>.alson-dev.fr, sans wildcard (ADR-012, ADR-066).
+    - expression: variables.rules.all(r, !has(r.host) || !r.host.matches('^(argocd|auth|kube|nas|vpn)(-dev)?\\.alson-(lab|dev)\\.fr$'))
       message: Hôte réservé à la plateforme (tofu/variables.tf, exposed_hosts).
     - expression: variables.rules.all(r, has(r.host) && r.host in variables.allowed)
       message: Hôte absent de l'annotation homelab.alson-lab.fr/allowed-hosts du namespace (tenant.yaml, ADR-012).

@@ -16,7 +16,7 @@ uniquement par ce dépôt.
 |---|---|
 | **Argo CD** (un par cluster) | Lit `main` de ce dépôt et applique `deploy/<app>/dev/` ou `prod/`. Interface : `https://argocd-dev.alson-lab.fr` et `https://argocd.alson-lab.fr` ; les membres y voient les seules Applications du projet : état, journaux, relance ; « Sync » en dev seulement. C'est là qu'on voit pourquoi une livraison est refusée ou en échec (les runs de **livrer** et **fumee** le signalent dans Actions). |
 | **Authentik** (un par cluster) | Identité : connexion par le compte GitHub déclaré à l'admin, plus une double authentification propre à Authentik. |
-| **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev et Argo CD (membres du projet seulement) ; l'app de prod est publique, sauf demande. |
+| **Cloudflare** | DNS et HTTPS, et un tunnel : aucun port du serveur n'est ouvert sur Internet. **Access** protège l'app de dev (ouverte à toute personne admise sur le homelab, pas aux seuls membres du projet : aucune donnée réelle en dev) et Argo CD (Applications du projet seulement) ; l'app de prod est publique, sauf demande. |
 | **Traefik** | Routeur HTTP : l'Ingress de l'app relie son nom d'hôte au Service. Il est réglé par la plateforme, d'où l'interdiction des annotations Traefik. |
 | **gVisor** | Bac à sable de chaque pod : certaines apps n'y fonctionnent pas, et les écritures disque sont plus lentes. |
 | **Sealed Secrets** | Les secrets sont chiffrés avec `kubeseal`, une clé publique par cluster (`.github/homelab/sealing-dev.pem`, `sealing-prod.pem`) ; seul le cluster visé peut les déchiffrer. |
@@ -36,7 +36,7 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
 - Livraison automatique (dossier `app/` du modèle) : **tests** joue les tests de l'app sur chaque PR qui touche
   `app/` ; après la fusion, **livrer** enchaîne tests, build, PR « dev: … » fusionnée dès que ses checks sont verts,
   fumée de dev, puis tient à jour le brouillon de release (numéro = dernière version + 1 sur la correction,
-  modifiable), seulement si la fumée a vérifié dev (sans `smoke: true`, aucune version : **promouvoir** après
+  modifiable), seulement si la fumée a vérifié dev (fumée sautée, aucune version : **promouvoir** après
   vérification). La prod part d'une **release publiée** par un membre : **publier** vérifie que son image est celle de
   dev, vérifiée (statut « dev » vert du commit, posé par **livrer**), puis ouvre la PR « prod: … (vX.Y.Z) » avec la même image. Les PR de livraison sont ouvertes par
   `GITHUB_TOKEN` ; le job **approuver**, seul à porter `actions: write`, approuve le run de CI de sa PR et d'aucune
@@ -47,7 +47,7 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
   (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
   **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
   un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (sauf ce que le run **livrer** en cours ou le run **publier** de la version vérifie déjà), attend
-  `ok <tag>` sur `/health` (6 min au plus) ; sauté en dev sans `smoke: true` et en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
+  `ok <tag>` sur `/health` (6 min au plus) ; sauté en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
 ## Kustomize
@@ -78,13 +78,13 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
 ## Préparer son application
 
 - Écouter sur `0.0.0.0`, port supérieur à 1024 ; UID numérique (`USER 10001`), image `linux/amd64`.
-- `/health` répond exactement `ok <tag>` (tag de l'image, `APP_VERSION` au build) et rien d'autre : en dev, avec
-  `smoke: true` (décidé par l'admin), ce chemin est public, non journalisé par Access, en-têtes `Cf-Access-*`
+- `/health` répond exactement `ok <tag>` (tag de l'image, `APP_VERSION` au build) et rien d'autre : en dev, ce chemin
+  est public pour toute app, sans connexion, non journalisé par Access, en-têtes `Cf-Access-*`
   forgeables.
 - N'écrire que dans un volume ou un `emptyDir` ; configuration par variables d'environnement ; journaux sur la sortie
   standard ; route de santé (`/health`) ; arrêt en moins de 30 s à `SIGTERM`.
 - HTTPS terminé chez Cloudflare : l'app reçoit `X-Forwarded-Proto: http`. Pas de redirection vers `https` dans l'app
-  (boucle) ; l'URL publique (`https://<app>-dev.alson-lab.fr`, `https://<app>.alson-lab.fr`) se donne en
+  (boucle) ; l'URL publique (`https://<app>.alson-dev.fr`, `https://<app>.alson-lab.fr`) se donne en
   configuration. IP du visiteur : `Cf-Connecting-Ip`.
 - Cloudflare : 100 Mo par requête (`413`), réponse en 100 s au plus (`524`) : traitements longs dans un Job.
 - Sortie vers Internet en 80 et 443 seulement : courriel par API HTTPS, pas en SMTP ; aucune app jointe par le réseau
@@ -158,7 +158,7 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 
 ## Ne jamais
 
-- Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>-dev.alson-lab.fr` en
+- Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>.alson-dev.fr` en
   dev, `<app>.alson-lab.fr` en prod). Un autre nom est refusé.
 - Ajouter une seconde app (un second dossier `deploy/<app>/`) : un projet, c'est un dépôt et une app. Une autre
   app = une nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.

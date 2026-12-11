@@ -49,7 +49,7 @@ pod en échec) se lit dans Argo CD.
 
 ### Un dossier par environnement
 
-<p align="center"><img src="images/dossiers.svg" alt="deploy/hello/base/ est commun aux deux clusters ; deploy/hello/dev/ est lu par le cluster dev (hello-dev.alson-lab.fr) ; deploy/hello/prod/ par le cluster prod (hello.alson-lab.fr)." width="760"></p>
+<p align="center"><img src="images/dossiers.svg" alt="deploy/hello/base/ est commun aux deux clusters ; deploy/hello/dev/ est lu par le cluster dev (hello.alson-dev.fr) ; deploy/hello/prod/ par le cluster prod (hello.alson-lab.fr)." width="760"></p>
 
 Chaque cluster ne lit que son dossier, et applique une fusion dans les 3 minutes environ :
 
@@ -100,7 +100,7 @@ deux formes :
       patch: |
         - op: replace                       # replace, add ou remove
           path: /spec/rules/0/host          # spec.rules[0].host
-          value: hello-dev.alson-lab.fr
+          value: hello.alson-dev.fr
   ```
 
   Le chemin suit la structure du YAML, et un nombre désigne un élément de liste à partir de 0. Un chemin qui
@@ -234,7 +234,7 @@ spec:
   En prod, où vous n'avez pas `kubectl`, prévoyez une variable lue au premier démarrage, alimentée par un
   [secret](#secrets).
 - **HTTPS vu par l'app** : le TLS s'arrête chez Cloudflare, votre app reçoit du HTTP. Un framework qui contrôle
-  l'origine des formulaires refuse alors la connexion (403 CSRF) : déclarez `https://<app>-dev.alson-lab.fr` et
+  l'origine des formulaires refuse alors la connexion (403 CSRF) : déclarez `https://<app>.alson-dev.fr` et
   `https://<app>.alson-lab.fr` comme origines de confiance (Django : `CSRF_TRUSTED_ORIGINS`, en plus
   d'`ALLOWED_HOSTS`).
 - **Clé secrète du framework** : jamais dans l'image ni en clair dans `env:` ; un [secret](#secrets), ou un fichier
@@ -416,7 +416,7 @@ spec:
         - name: web               # le conteneur visé, par son nom
           env:
             - name: APP_URL
-              value: https://hello-dev.alson-lab.fr
+              value: https://hello.alson-dev.fr
 ```
 
 Déclarez-le dans `dev/kustomization.yaml` (`patches:` → `- path: env.yaml`), et faites de même dans `prod/` avec
@@ -427,7 +427,7 @@ remplace celle de même nom, les autres restent.
 
 - Le HTTPS se termine chez Cloudflare : votre app reçoit du HTTP, avec `X-Forwarded-Proto: http`, car Traefik ne
   fait pas confiance aux en-têtes reçus. Ne redirigez donc pas vous-même vers `https` (boucle de redirections) :
-  donnez à l'app son **URL publique** en configuration (`https://<app>-dev.alson-lab.fr` en dev,
+  donnez à l'app son **URL publique** en configuration (`https://<app>.alson-dev.fr` en dev,
   `https://<app>.alson-lab.fr` en prod) pour ses liens, ses redirections de connexion et ses cookies `Secure`.
 - L'adresse IP du visiteur est dans l'en-tête `Cf-Connecting-Ip` ; `X-Forwarded-For` ne contient qu'une adresse
   interne.
@@ -470,7 +470,7 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   workflow, dès que ses checks sont verts : déploiement continu en dev) ; **fumée dev** (`/health` répond `ok <tag>` ; réussie, elle pose le statut « dev » vert sur le commit, la
   preuve que **publier** lira) ; **version proposée** (le brouillon de release, ci-dessous).
   Run vert = dev livrée et vérifiée, rien d'autre. Une étape rouge arrête le pipeline : aucune version proposée.
-  **Dev non vérifiable** (sans `smoke: true`, `/health` de dev est derrière Access) : aucune version non plus,
+  **Dev non vérifiable** (`/health` de dev demande une connexion : anormal, prévenez l'admin) : aucune version non plus,
   avertissement « Version non proposée » ; vérifiez dev, puis **promouvoir**. Fumée de dev en échec : la PR « dev: » est
   déjà fusionnée, dev garde cette version ; corrigez par une nouvelle livraison ou un `git revert`.
 - **Les versions** : une release GitHub = un tag Git (`v1.4.1`, nom fixe d'un commit) + une page dans l'onglet
@@ -550,11 +550,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
   PR prod à fusionner), tests (réussis, sautés, en échec), fumées et liens, image en dernier.
   N'ajoutez pas d'approbation obligatoire à ces environnements : la validation de la prod est la fusion de sa PR,
   et une règle bloquerait la fumée.
-- **En dev, `/health` est derrière Access** comme le reste : `smoke: true`, posé par l'admin à l'arrivée d'un projet
-  qui part du modèle (sinon, demandez-le-lui), ouvre ce **seul chemin exact**, sans connexion (GET et HEAD sans paramètres ; tout le reste de l'app reste
-  derrière Access). Sans cela, le test de dev est sauté, sans échec, et **livrer** ne propose aucune version ; en
-  prod, il tourne d'office (app publique),
-  sauf pour une app protégée par Access (`access: true`), sautée de même (✅ dans **Releases** veut alors dire
+- **En dev, `/health` répond sans connexion**, pour toute app : c'est le **seul chemin exact** ouvert (GET et HEAD
+  sans paramètres ; tout le reste de l'app reste derrière Access). En prod, le test tourne d'office (app publique),
+  sauf pour une app protégée par Access (`access: true`), sautée sans échec (✅ dans **Releases** veut alors dire
   déployée, pas vérifiée). Ce chemin est public et non journalisé par
   Access : il ne renvoie qu'un statut et la version, jamais une donnée ; les en-têtes `Cf-Access-*` y sont
   forgeables, ne vous y fiez pas.
@@ -603,7 +601,7 @@ Pour revenir à l'approbation : supprimez la variable `HOMELAB_APP_CLIENT_ID` (e
 
 1. **Code** : branche, PR, fusion. Votre CI construit l'image et la pousse sur votre registre.
 2. **Dev** : une PR change `newTag` **et** `digest` dans `deploy/hello/dev/kustomization.yaml`. Fusionnée, elle part
-   en dev ; la prod ne bouge pas. Vérifiez sur `https://hello-dev.alson-lab.fr` et dans Argo CD dev.
+   en dev ; la prod ne bouge pas. Vérifiez sur `https://hello.alson-dev.fr` et dans Argo CD dev.
 3. **Prod** : une PR recopie **les mêmes** `newTag` et `digest` dans `prod/` : on promeut l'image testée, on ne
    reconstruit pas. Relue, fusionnée, elle part en production sans autre geste.
 4. **Retour arrière** : `git revert` de la PR, fusion. La prod revient à la version précédente (les manifests et
@@ -660,7 +658,7 @@ modèle) rejoue **les règles réelles des clusters** dans un cluster jetable, s
 - Le kit est épinglé par SHA dans `.github/workflows/homelab.yml`, à la ligne `uses:` ; Dependabot propose chaque
   nouvelle version. Les règles, elles, sont toujours les règles courantes du homelab.
 - **Vert ne veut pas dire admis** : la CI suppose les valeurs par défaut de votre projet (une app par dossier,
-  exposée en `<app>-dev.alson-lab.fr` et `<app>.alson-lab.fr`) et ne voit ni la compatibilité gVisor de votre image
+  exposée en `<app>.alson-dev.fr` et `<app>.alson-lab.fr`) et ne voit ni la compatibilité gVisor de votre image
   ni le déchiffrement de vos SealedSecret. Argo CD reste le juge ; un écart entre les deux, signalez-le à l'admin.
 - **Assistant de code** (Claude Code, Codex, Cursor, Zed…) : `AGENTS.md`, à la racine du dépôt, lui donne le
   contexte et les règles du homelab ; `CLAUDE.md` l'importe. Il vient du kit : ne le modifiez pas, ajoutez vos
@@ -710,7 +708,7 @@ double authentification.
 
 | | Adresse | Ce que vous pouvez faire |
 |---|---|---|
-| Votre app en dev | `https://hello-dev.alson-lab.fr` | La voir (réservée à vos membres par Access) |
+| Votre app en dev | `https://hello.alson-dev.fr` | La voir, comme toute personne admise sur le homelab (Access) : aucune donnée réelle en dev |
 | Votre app en prod | `https://hello.alson-lab.fr` | Publique, sauf si vous avez demandé Access |
 | Argo CD dev | `https://argocd-dev.alson-lab.fr` | Vos Applications seulement : état, journaux, relance d'un Deployment, synchronisation |
 | Argo CD prod | `https://argocd.alson-lab.fr` | Vos Applications seulement : état, journaux, relance ; pas de synchronisation (la fusion sur `main` suffit) |
@@ -786,7 +784,7 @@ Attention : la formule `kubelogin` seule de Homebrew est l'outil d'Azure, pas ce
 
 #### Vérifier sans navigateur
 
-Derrière Access, ni un script ni votre CI ne voient `<app>-dev.alson-lab.fr` (ils reçoivent une redirection 302 vers
+Derrière Access, ni un script ni votre CI ne voient `<app>.alson-dev.fr` (ils reçoivent une redirection 302 vers
 la page de connexion). Pour savoir si l'app répond, interrogez-la depuis son propre conteneur ; `exec` n'exige pas de
 shell, seulement un client HTTP présent dans l'image :
 

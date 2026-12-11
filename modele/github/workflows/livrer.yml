@@ -212,7 +212,7 @@ jobs:
       statuses: write # statut « dev » du commit : la preuve que publier lit
     environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → dev
       name: dev
-      url: https://${{ env.APP }}-dev.alson-lab.fr
+      url: https://${{ env.APP }}.alson-dev.fr
     outputs:
       verifie: ${{ steps.fumee.outputs.verifie }}
     steps:
@@ -225,10 +225,11 @@ jobs:
         run: |
           sortie="$(.github/scripts/fumee.sh app "$APP" dev)" || { echo "$sortie"; exit 1; }
           echo "$sortie"
-          # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, version non proposée.
+          # /health de dev demande une connexion Access (anormal : ce chemin est ouvert sur alson-dev.fr) : test sauté,
+          # dev non vérifié, version non proposée.
           if grep -q 'title=Test de fumée sauté' <<<"$sortie"; then
             echo "verifie=false" >>"$GITHUB_OUTPUT"
-            echo "::warning title=Version non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
+            echo "::warning title=Version non proposée::dev n'est pas vérifiable (/health demande une connexion Access : prévenez l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
           else
             echo "verifie=true" >>"$GITHUB_OUTPUT"
           fi
@@ -272,5 +273,5 @@ jobs:
           .github/scripts/resume.sh "Livraison en dev de $APP" \
             "Mettre en prod|publier $VERSION (numéro modifiable, bouton Publish release en bas) : $LIEN" \
             "Tests|$r réussis, $s sautés, $e en échec (sur $t)" \
-            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr" \
+            "Fumée dev|vérifiée, https://$APP.alson-dev.fr" \
             "Image|$IMAGE"

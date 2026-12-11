@@ -1,7 +1,7 @@
 ---
 # Source: frame/templates/socle.yaml
 # Le label team sélectionne le namespace pour les ValidatingAdmissionPolicy (gitops/components/tenants).
-# allowed-hosts : seuls hôtes acceptés par la VAP tenant-restrict-ingress-hosts (ADR-012).
+# allowed-hosts : seuls hôtes acceptés par la VAP tenant-restrict-ingress-hosts (ADR-012 ; deux en dev, ADR-066 § 7).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -15,7 +15,7 @@ metadata:
     # Jamais supprimé par Argo CD (ADR-056 § 4) : ni par un prune (app retirée ou renommée), ni à la suppression de
     # l'Application. Les volumes de l'équipe ne sont pas sauvegardés : la suppression reste un geste de l'opérateur.
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    homelab.alson-lab.fr/allowed-hosts: __APP__-dev.alson-lab.fr
+    homelab.alson-lab.fr/allowed-hosts: __APP__-dev.alson-lab.fr,__APP__.alson-dev.fr
 ---
 # Source: frame/templates/socle.yaml
 apiVersion: v1
