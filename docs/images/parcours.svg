@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 438" width="760" height="438" role="img" aria-labelledby="t d">
   <title id="t">Le parcours d'arrivée</title>
-  <desc id="d">1. Vous : demandez l'accès à l'admin. 2. Vous : créez votre dépôt depuis le modèle et donnez son adresse. 3. L'admin : déclare votre projet et vous remet de quoi vous brancher. 4. Vous : première pull request, votre app en ligne en dev. 5. Vous : la prod quand vous êtes prêts ; elle est déjà ouverte, vous publiez une version.</desc>
+  <desc id="d">1. Vous : donnez votre compte GitHub à l'admin, une fois. 2. L'admin : vous admet sur le homelab. 3. Vous : une ligne crée votre dépôt et dépose votre demande de projet. 4. L'admin : valide votre demande ; vous fusionnez la première pull request, votre app est en ligne en dev. 5. Vous : la prod quand vous êtes prêts ; elle est déjà ouverte, vous publiez une version.</desc>
   <style>
     .cadre { fill: #ffffff; stroke: #e6e6e6; }
     .carte { fill: #f5f5f5; }
@@ -30,30 +30,30 @@
   <rect class="carte" x="24" y="22" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="54" r="14"/><text class="chiffre" x="56" y="59">1</text>
   <rect class="vous" x="84" y="42" width="130" height="24" rx="12"/><text class="badge" x="149" y="59">Vous</text>
-  <text class="titre" x="232" y="49">Créez votre dépôt depuis le modèle</text>
-  <text class="sous" x="232" y="71">gh repo create … --template, puis ./init.sh &lt;projet&gt; --gh</text>
+  <text class="titre" x="232" y="49">Donnez votre compte GitHub à l'admin</text>
+  <text class="sous" x="232" y="71">Une fois, par message, avant votre premier projet</text>
 
   <rect class="carte" x="24" y="104" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="136" r="14"/><text class="chiffre" x="56" y="141">2</text>
-  <rect class="vous" x="84" y="124" width="130" height="24" rx="12"/><text class="badge" x="149" y="141">Vous</text>
-  <text class="titre" x="232" y="131">Demandez l'accès à l'admin</text>
-  <text class="sous" x="232" y="153">Nom du projet, adresse exacte du dépôt, comptes GitHub des membres</text>
+  <rect class="admin" x="84" y="124" width="130" height="24" rx="12"/><text class="badge" x="149" y="141">L'admin</text>
+  <text class="titre" x="232" y="131">Vous admet sur le homelab</text>
+  <text class="sous" x="232" y="153">Vous ouvrez ensuite vos projets vous-même</text>
 
   <rect class="carte" x="24" y="186" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="218" r="14"/><text class="chiffre" x="56" y="223">3</text>
-  <rect class="admin" x="84" y="206" width="130" height="24" rx="12"/><text class="badge" x="149" y="223">L'admin</text>
-  <text class="titre" x="232" y="213">Déclare votre projet</text>
-  <text class="sous" x="232" y="235">Et vous remet le fichier de clés et vos adresses</text>
+  <rect class="vous" x="84" y="206" width="130" height="24" rx="12"/><text class="badge" x="149" y="223">Vous</text>
+  <text class="titre" x="232" y="213">Une ligne : votre dépôt, puis votre demande de projet</text>
+  <text class="sous" x="232" y="235">bash &lt;(curl … demarrer.sh), ou gh repo create puis ./init.sh</text>
 
   <rect class="carte" x="24" y="268" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="300" r="14"/><text class="chiffre" x="56" y="305">4</text>
-  <rect class="vous" x="84" y="288" width="130" height="24" rx="12"/><text class="badge" x="149" y="305">Vous</text>
-  <text class="titre" x="232" y="295">Collez les clés, fusionnez la première PR</text>
-  <text class="sous" x="232" y="317">./init.sh &lt;projet&gt; --gh --cles &lt;fichier&gt; : votre app en ligne en dev</text>
+  <rect class="admin" x="84" y="288" width="130" height="24" rx="12"/><text class="badge" x="149" y="305">L'admin</text>
+  <text class="titre" x="232" y="295">Valide votre demande</text>
+  <text class="sous" x="232" y="317">Vous fusionnez la première PR : votre app est en ligne en dev</text>
 
   <rect class="carte" x="24" y="350" width="712" height="64" rx="10"/>
   <circle class="num" cx="56" cy="382" r="14"/><text class="chiffre" x="56" y="387">5</text>
   <rect class="vous" x="84" y="370" width="130" height="24" rx="12"/><text class="badge" x="149" y="387">Vous</text>
   <text class="titre" x="232" y="377">La prod, quand vous êtes prêts</text>
-  <text class="sous" x="232" y="399">Déjà ouverte par l'admin : vous publiez une version, rien à demander</text>
+  <text class="sous" x="232" y="399">Déjà ouverte : vous publiez une version, rien à demander</text>
 </svg>

@@ -60,8 +60,14 @@ Chaque cluster ne lit que son dossier, et applique une fusion dans les 3 minutes
 | `deploy/hello/base/` | oui | oui |
 
 Les deux clusters sont identiques ; votre app y porte le même namespace, `monprojet-hello`. Un projet, c'est un
-dépôt et une app : une autre app = une nouvelle demande à l'admin (même formulaire, mêmes membres, un autre nom) et
-un nouveau dépôt créé depuis le modèle.
+dépôt et une app : une autre app = un autre projet, dans un nouveau dépôt créé depuis le modèle.
+
+Tout projet standard s'ouvre par le **guichet**, le premier comme les suivants : une ligne crée le dépôt, puis
+`./init.sh` crée les clés de déploiement, les scelle et dépose la demande, que l'admin valide
+([README du modèle](https://github.com/aslon/homelab-tenant-template#en-une-ligne-recommandé)). Le guichet est un dépôt public, et une demande modifiée ou
+commentée après son dépôt est refusée : c'est vous qui lancez la commande, pas un assistant de code, et personne ne
+touche à la demande ensuite. Avec d'autres membres, une prod réservée ou des besoins particuliers, `./init.sh` écrit
+un fichier de demande, que vous envoyez à l'admin.
 
 ### Kustomize en 2 minutes
 

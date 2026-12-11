@@ -51,6 +51,9 @@ appelle vraiment l'API ; sinon, écrivez `automountServiceAccountToken: false` d
 
 ## Remis par l'admin
 
+Projet ouvert par le guichet : rien n'est remis. `./init.sh` crée les clés de déploiement et les pose lui-même ;
+vos adresses se déduisent du nom du projet. Projet hors guichet (demande envoyée à l'admin) :
+
 - Le nom de votre projet (celui de son app) et ses noms d'hôtes.
 - Un fichier `cles-<projet>.pub` : deux **clés de déploiement** (une par cluster), à poser **en lecture seule** sur
   votre dépôt de déploiement. `./init.sh <projet> --gh --cles <fichier>` les affiche avec l'adresse où les coller, puis
@@ -92,6 +95,8 @@ livraison (avertissement « Chaîne de livraison à mettre à jour »).
 | livrer : « Version non proposée » | `/health` de dev demande une connexion Access : dev non vérifiable. Anormal, ce chemin est ouvert en dev | Prévenir l'admin ; en attendant, vérifier dev, puis **Actions → promouvoir** |
 | « Test de fumée sauté » | `/health` derrière Access : app de prod `access: true` (en dev, anormal) | Rien à faire en prod `access: true` (vérifiez à la main) ; en dev, prévenir l'admin |
 | « Test de fumée en échec … dernière réponse » | La version livrée ne répond pas `ok <tag>` sur `/health` en 6 min (pod en échec, ancienne version, route absente) | Argo CD : état et journaux du pod ; `HOMELAB_FUMEE` = `off` tant que l'app n'a pas de `/health` |
+| Demande du guichet fermée avec « ce compte n'est pas qualifié » | Votre compte GitHub n'est pas encore admis sur le homelab, ou `gh` est connecté sur un autre compte | Envoyer votre compte GitHub à l'admin et attendre sa réponse ; supprimer les clés `argocd-dev` et `argocd-prod` (**Settings → Deploy keys**), puis relancer `./init.sh` |
+| `demarrer.sh` : « lit vos réponses au clavier » | Script lancé par `curl … \| bash` : il ne peut pas lire vos réponses | Le lancer par `bash <(curl -fsSL …)`, ou en deux lignes (README du modèle) |
 | `init.sh --gh` : « … n'en est pas admin » | `gh` connecté sur un autre compte que le propriétaire du dépôt | `gh auth status`, `gh auth switch` (ou `gh auth login`), puis relancer |
 | `init.sh --gh` : « gh auth refresh -s workflow » ou « gh auth setup-git » | `origin` en https : `gh` sans le droit de pousser `.github/workflows/`, ou git ne passe pas par `gh` | La commande affichée, puis relancer |
 | `init.sh --gh` : « clé … prévue pour le dépôt …, origin est … » | Fichier de clés fait pour un autre nom de dépôt que celui créé | Prévenir l'admin avec le nom exact du dépôt (`<vous>/<projet>-deploy`) : il refait le fichier |

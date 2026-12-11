@@ -161,7 +161,10 @@ cluster, son namespace et sous son nom ; le cluster en fait un `Secret` ordinair
 - Changer un nom d'hôte, un namespace ou un nom d'app : ils sont fixés par l'admin (`<app>.alson-dev.fr` en
   dev, `<app>.alson-lab.fr` en prod). Un autre nom est refusé.
 - Ajouter une seconde app (un second dossier `deploy/<app>/`) : un projet, c'est un dépôt et une app. Une autre
-  app = une nouvelle demande à l'admin et un nouveau dépôt créé depuis le modèle.
+  app = un autre projet, dans un nouveau dépôt créé depuis le modèle, ouvert par le guichet (README).
+- Déposer une demande au guichet à la place d'un membre (`demarrer.sh`, `./init.sh` sans argument ou avec
+  `--demande`), ni modifier ou commenter une demande : le guichet est un dépôt public, la demande est le geste
+  d'un membre, et une demande modifiée ou commentée est refusée.
 - Écrire un secret en clair, ni dans un fichier ni dans un message de commit.
 - Modifier `.github/workflows/homelab.yml` : seule la PR Dependabot du kit y change le SHA de `uses:`, rien d'autre
   à recopier. Les workflows `tests.yml`, `livrer.yml`, `publier.yml`, `promouvoir.yml` et `fumee.yml` s'adaptent,
