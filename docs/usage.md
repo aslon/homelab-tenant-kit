@@ -543,7 +543,9 @@ Le modèle de dépôt livre la chaîne complète, de `app/` à la prod (README d
 - **fumee** (`.github/workflows/fumee.yml`), après chaque fusion qui touche `deploy/<app>/dev`, `prod` ou
   `base` : attend que `/health` de l'environnement touché réponde `ok <tag>` (le tag de son
   `kustomization.yaml`), 6 minutes au plus. Échec = la version livrée ne tourne pas : voir Argo CD. Il couvre
-  aussi la prod et les changements faits à la main. Ce qu'un autre run vérifie n'est pas refait : dev quand le run
+  aussi la prod et les changements faits à la main. Un environnement qui sert encore la page d'exemple du modèle
+  (elle n'a pas de `/health`) n'est pas vérifié : notice « Page d'exemple, pas de test de fumée », sans échec ; le
+  test commence à la première livraison. Ce qu'un autre run vérifie n'est pas refait : dev quand le run
   **livrer** de cette image est en cours, prod quand **publier** a ouvert la PR de cette version (il relance la fumée
   prod de ce run au lieu de la faire lui-même). Le tri se fait sur le tag déployé, pas sur le titre du commit : squash
   ou « merge commit », PR fusionnée par le workflow ou à la main, le résultat est le même. Lancement à la main : Actions → fumee → Run workflow ; à couper : variable de dépôt

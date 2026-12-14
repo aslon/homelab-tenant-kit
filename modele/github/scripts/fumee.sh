@@ -6,6 +6,8 @@
 #   - réponse attendue : réussite ;
 #   - redirection vers Access : chemin non ouvert (app protégée par Access en prod ; anormal en dev),
 #     test sauté sans échec, avec une notice ;
+#   - environnement qui sert encore la page d'exemple du modèle (image EXEMPLE, sans /health) : retiré des couples à
+#     vérifier, avec une notice ; le test commence à la première livraison. « app <app> <env> » ne trie pas ;
 #   - autre réponse jusqu'au délai (ancienne version, 404, 502) : échec, avec la dernière réponse.
 # Usage : fumee.sh <commit avant> <commit après> | fumee.sh tout | fumee.sh app <app> <env> (livrer.yml)
 # FUMEE_URL (tests) : modèle d'URL où %a = app, %e = env ; FUMEE_PAS : secondes entre deux essais (15).
@@ -22,12 +24,24 @@ url() { # url <app> <env>
   else echo "https://$1.alson-lab.fr/health"; fi
 }
 tag() { sed -nE 's/^ +newTag: *([^ #]+).*/\1/p' "deploy/$1/$2/kustomization.yaml" 2>/dev/null | head -1; }
+# Image de la page d'exemple du modèle (deploy/hello) : elle n'a pas de /health, il n'y a donc rien à lui demander.
+EXEMPLE="ghcr.io/nginx/nginx-unprivileged"
+nom() { sed -nE 's/^ +newName: *([^ #]+).*/\1/p' "deploy/$1/$2/kustomization.yaml" 2>/dev/null | head -1; }
+sans_exemple() { # filtre de couples « app env » : retire ceux qui servent la page d'exemple, notice sur stderr
+  local a e
+  while read -r a e; do
+    [ -n "${a:-}" ] && [ -n "${e:-}" ] || continue
+    if [ "$(nom "$a" "$e")" = "$EXEMPLE" ]; then
+      echo "::notice title=Page d'exemple, pas de test de fumée ($a/$e)::deploy/$a/$e sert encore la page d'exemple du modèle, qui n'a pas de /health : rien à vérifier. Le test commence à votre première livraison." >&2
+    else echo "$a $e"; fi
+  done
+}
 
 # Couples « app env » à vérifier.
 if [ "${1:-}" = app ]; then
   cibles="$2 $3"
 elif [ "${1:-}" = tout ]; then
-  cibles="$(for d in deploy/*/; do a="$(basename "$d")"; for e in dev prod; do [ -d "deploy/$a/$e" ] && echo "$a $e"; done; done)"
+  cibles="$(for d in deploy/*/; do a="$(basename "$d")"; for e in dev prod; do [ -d "deploy/$a/$e" ] && echo "$a $e"; done; done | sans_exemple)"
 else
   avant="$1" apres="$2"
   if [ -z "$avant" ] || [[ "$avant" =~ ^0+$ ]] || ! git cat-file -e "$avant^{commit}" 2>/dev/null; then
@@ -35,7 +49,7 @@ else
   else
     cibles="$(git diff --name-only "$avant" "$apres" -- deploy/ | awk -F/ 'NF >= 4 {
       if ($3 == "base") { print $2 " dev"; print $2 " prod" } else if ($3 == "dev" || $3 == "prod") print $2 " " $3 }' |
-      sort -u | while read -r a e; do [ -d "deploy/$a/$e" ] && echo "$a $e"; done)"
+      sort -u | while read -r a e; do [ -d "deploy/$a/$e" ] && echo "$a $e"; done | sans_exemple)"
   fi
 fi
 [ "$lister" = 1 ] && { echo "$cibles"; exit 0; }

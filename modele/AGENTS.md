@@ -47,7 +47,7 @@ exception), ses noms d'hôte et son namespace (`<projet>-<app>`), l'ouverture de
   (retour arrière) ; une nouvelle PR ferme celles qu'elle remplace. À la fusion d'une PR « prod: » de **publier**,
   **fumee** relance le job « fumée prod » de ce run (un seul graphe, 30 jours au plus). Chaque fumée enregistre
   un déploiement des environnements GitHub `dev` et `prod` (Deployments), sans approbation obligatoire. **fumee**, après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base` (sauf ce que le run **livrer** en cours ou le run **publier** de la version vérifie déjà), attend
-  `ok <tag>` sur `/health` (6 min au plus) ; sauté en prod pour une app derrière Access ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
+  `ok <tag>` sur `/health` (6 min au plus) ; sauté en prod pour une app derrière Access ; non fait tant qu'un environnement sert la page d'exemple du modèle ; coupé par `HOMELAB_FUMEE=off`. Le code dans le dépôt de déploiement est une simplification pour la prise en main ; la cible est un dépôt de
   code séparé.
 
 ## Kustomize
